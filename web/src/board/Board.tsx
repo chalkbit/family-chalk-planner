@@ -219,6 +219,8 @@
  1.7.0     2026-12-24   joshua    The board's surface is pictures painted ahead
                         claude    of time (lib/surfaceBg.ts), not painted as
                                   the screen starts.
+ 1.7.0     2026-12-26   joshua    A tap in the page's first moment isn't a
+                        claude    double tap.
 ===============================================================================
 */
 
@@ -906,7 +908,7 @@ export function Board({
   // ----------------------- //
   // On the wall: tap a day = everything on it; double tap = the photo frame //
   // (during a night-time peek, back to the slideshow)                       //
-  const lastTap = useRef(0);
+  const lastTap = useRef(-Infinity); // (not 0: a tap is timed from when the page opened, and the first tap is never a double)
   const single = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastDouble = useRef(0);
   // a swipe to the left across the board (not while drawing) goes to the first pinned page (Chores if none)
@@ -929,10 +931,10 @@ export function Board({
       // Only taps on the board itself: not the strip, the zoom or a card.
       // (nor the month or week arrows: › › skips ahead, it doesn't start the photo frame)
       if (!(e.target as Element).closest?.('.slate') || (e.target as Element).closest?.('button.nav'))
-        return void (lastTap.current = 0);
-      if (drawing || slides.on || slides.justChanged()) return void (lastTap.current = 0);
+        return void (lastTap.current = -Infinity);
+      if (drawing || slides.on || slides.justChanged()) return void (lastTap.current = -Infinity);
       if (e.timeStamp - lastTap.current < 450) {
-        lastTap.current = 0;
+        lastTap.current = -Infinity;
         if (single.current) clearTimeout(single.current);
         lastDouble.current = Date.now();
         slides.doubleTap();
@@ -940,11 +942,11 @@ export function Board({
       return;
     }
     if (edit) return;
-    if (day) return (setDay(null), void (lastTap.current = 0));
-    if (slides.on || slides.justChanged()) return void (lastTap.current = 0);
+    if (day) return (setDay(null), void (lastTap.current = -Infinity));
+    if (slides.on || slides.justChanged()) return void (lastTap.current = -Infinity);
     if (single.current) clearTimeout(single.current);
     if (e.timeStamp - lastTap.current < 450) {
-      lastTap.current = 0;
+      lastTap.current = -Infinity;
       slides.doubleTap();
       return;
     }
