@@ -2,10 +2,10 @@
 ===============================================================================
  Family Chalk Planner | Screens | Board | EventEditor.tsx
 ===============================================================================
- Version:   1.2.0
+ Version:   1.6.3
  Author:    Joshua D. Miller, Claude
  Created:   2026-11-07
- Updated:   2026-11-21
+ Updated:   2026-12-30
 
  Purpose:
      Adding or changing an event: what, when, how long (or all day,
@@ -29,6 +29,9 @@
 
  1.2.0    2026-11-21   joshua    "Discard your changes?" when it's closed
                         claude    with changes.
+
+ 1.6.3    2026-12-30   bear      Save and Cancel stay in view on a short
+                        claude    screen (the card's pinned bottom row).
 ===============================================================================
 */
 
@@ -257,7 +260,7 @@ export function EventEditor({
         <div className="err" role="alert">
           {err}
         </div>
-        <div className="actions">
+        <div className="actions sfoot">
           {ev?.ref && (
             <Btn kind="warn" className="left" disabled={busy} onClick={remove} id="evDelete">
               Delete

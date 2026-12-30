@@ -2,9 +2,9 @@
 ===============================================================================
  Family Chalk Planner | Tests | Browser | events.spec.ts
 ===============================================================================
- Version:   0.13.0
+ Version:   1.6.3
  Author:    Joshua D. Miller, Colby Way, Claude
- Updated:   2026-11-07
+ Updated:   2026-12-30
 
  Purpose:
      Events on the tablet: add one, see it on its day, tap the day for the
@@ -26,6 +26,9 @@
                                   The new screens take over: /, /edit and
                                   /chores are the React board; the old one
                                   stays at /classic.
+
+ 1.6.3    2026-12-30   bear      On a short screen, the event card scrolls
+                        claude    and Save stays in view.
 ===============================================================================
 */
 
@@ -62,6 +65,18 @@ test('add, open from the day list, change and delete an event', async ({ as }) =
   await day(page, date).locator('.ev', { hasText: 'Dentist for Nora and Theo' }).click();
   await page.locator('#evDelete').click();
   await expect(day(page, date)).not.toContainText('Dentist for Nora');
+  expect(page.errors).toEqual([]);
+});
+
+test('on a short screen the event card scrolls and Save stays in view', async ({ as }) => {
+  const page = await as('tablet');
+  await page.setViewportSize({ width: 800, height: 420 });
+  await page.locator('#addBtn').click();
+  await expect(page.locator('#evSheet')).toBeVisible();
+  const scrolls = await page.locator('#evSheet').evaluate(el => el.scrollHeight > el.clientHeight);
+  expect(scrolls, 'the card is taller than this screen, so it must scroll').toBe(true);
+  const save = await page.locator('#evSave').boundingBox();
+  expect(save!.y + save!.height).toBeLessThanOrEqual(420);
   expect(page.errors).toEqual([]);
 });
 

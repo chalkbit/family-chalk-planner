@@ -4,6 +4,12 @@ What changed in each release. `deploy/update.sh` installs the newest release; th
 one also appear on the GitHub Releases page. Versions follow [semantic versioning](https://semver.org/)
 (while below 1.0, a new minor version can change how things work).
 
+## 1.6.3 — Next
+- **Fixed:** on older tablets and wall displays (Android 8, Silk on an Echo Show) a card that was taller than the
+  screen ran off the bottom and couldn't be scrolled, so Save was out of reach. Cards now fit older browsers too
+  (including Chrome < 79), show a scrollbar so it's clear they scroll, and the event card keeps Save and Cancel
+  in view.
+
 ## 1.6.2 — The Docker image and the Home Assistant app
 1.6.1 for Docker and Home Assistant: their image for 1.6.1 failed to build, so they stayed on 1.6.0. Nothing you
 do on the board changes, and a board updated with `deploy/update.sh` has had 1.6.1 already.
