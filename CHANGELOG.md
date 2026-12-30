@@ -4,6 +4,12 @@ What changed in each release. `deploy/update.sh` installs the newest release; th
 one also appear on the GitHub Releases page. Versions follow [semantic versioning](https://semver.org/)
 (while below 1.0, a new minor version can change how things work).
 
+## 1.6.3 — Next
+- **Fixed:** changing or deleting a repeating event from a Google calendar in Home Assistant said "bad event".
+  "Just this one" now works: a plain event takes its place and that day's repeat is deleted. Deleting one repeat
+  or the whole event works. Changing the whole repeating event isn't possible from the board in Google's calendars
+  (Home Assistant can't re-make its repeat rule), and the board now says so.
+
 ## 1.6.2 — The Docker image and the Home Assistant app
 1.6.1 for Docker and Home Assistant: their image for 1.6.1 failed to build, so they stayed on 1.6.0. Nothing you
 do on the board changes, and a board updated with `deploy/update.sh` has had 1.6.1 already.
