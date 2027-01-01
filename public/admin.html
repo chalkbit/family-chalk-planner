@@ -338,12 +338,26 @@ button:disabled{opacity:.5;cursor:default}
       </div>
       <div class="card" id="bfMealsCard">
         <h2>Meal plan &amp; shopping list</h2>
-        <p class="dim">Leave blank to keep using the board’s built-in local meal plan. To drive it from a calendar instead, enter the calendar name (or <b>main</b> for the primary calendar). Meal slots use start times (06–11 breakfast, 11–15 lunch/brunch, 15–21 dinner; all-day defaults to the last slot).</p>
+        <p class="dim">Leave blank to keep using the board’s built-in local meal plan. Or pick a calendar to populate the meal plan (using start times: 06–11 breakfast, 11–15 lunch/brunch, 15–21 dinner; all-day defaults to the last slot) and one Home Assistant to-do list for shopping.</p>
         <div class="row">
-          <div><label for="bfMealsCal">Meals calendar (optional)</label><input id="bfMealsCal" data-k="MEALS_CALENDAR" autocomplete="off" spellcheck="false" placeholder="Meals (blank = local)"></div>
-          <div><label for="bfMealSlots">Meal slots</label><input id="bfMealSlots" data-k="MEAL_SLOTS" autocomplete="off" spellcheck="false" placeholder="dinner (or breakfast,brunch,lunch,dinner)"></div>
+          <div>
+            <label for="bfMealsCal">Meals calendar</label>
+            <select id="bfMealsCal" data-k="MEALS_CALENDAR">
+              <option value="">Built-in local meal plan</option>
+              <option value="main">Primary calendar (main)</option>
+            </select>
+          </div>
+          <div>
+            <label for="bfMealSlots">Meal slots</label>
+            <input id="bfMealSlots" data-k="MEAL_SLOTS" autocomplete="off" spellcheck="false" placeholder="dinner (or breakfast,brunch,lunch,dinner)">
+          </div>
         </div>
-        <label for="bfShopList">Home Assistant shopping list entity (optional)</label><input id="bfShopList" data-k="HA_SHOPPING_LIST" autocomplete="off" spellcheck="false" placeholder="todo.shopping_list">
+        <label for="bfShopList">Shopping list (Home Assistant to-do)</label>
+        <select id="bfShopList" data-k="HA_SHOPPING_LIST">
+          <option value="">None</option>
+        </select>
+        <div class="actions" style="margin-top:8px"><button type="button" id="bfMealsRefresh">Refresh calendar &amp; list choices</button></div>
+        <div class="err" id="bfMealsErr"></div>
       </div>
       <div class="card" id="bfAlertCard" hidden>
         <h2>Home Assistant alerts</h2>
@@ -735,6 +749,7 @@ button:disabled{opacity:.5;cursor:default}
       line.appendChild(col); it.appendChild(line); box.appendChild(it);
     });
     if (!all.length) box.appendChild(el('div', 'dim', haAvail ? 'Home Assistant has no calendars yet: add one (Settings → Devices & services → Add integration → Local Calendar, Google Calendar…).' : 'Press “List Home Assistant’s calendars” to choose.'));
+    drawMealPickers();
   }
   $('bfHaList').addEventListener('click', function () {
     $('bfHaErr').textContent = '';
@@ -761,7 +776,55 @@ button:disabled{opacity:.5;cursor:default}
       line.appendChild(cb); line.appendChild(nm); it.appendChild(line); box.appendChild(it);
     });
     if (!all.length) box.appendChild(el('div', 'dim', todoAvail ? 'Home Assistant has no to-do lists yet (Settings → Devices & services → Add integration → Local To-do).' : 'Press “List Home Assistant’s to-do lists” to choose.'));
+    drawMealPickers();
   }
+  // single-select dropdowns for MEALS_CALENDAR and HA_SHOPPING_LIST
+  function drawMealPickers() {
+    var calSel = $('bfMealsCal');
+    if (calSel) {
+      var curCal = calSel.value;
+      var cals = (haAvail || []).slice();
+      jsonVal('bfHaVal').forEach(function (c) {
+        if (!cals.some(function (a) { return a.name === c.name; })) cals.push({ id: c.id, name: c.name });
+      });
+      calSel.innerHTML = '';
+      calSel.appendChild(new Option('Built-in local meal plan', ''));
+      calSel.appendChild(new Option('Primary calendar (main)', 'main'));
+      var seenCal = { '': true, 'main': true };
+      cals.forEach(function (c) {
+        if (!c.name || seenCal[c.name]) return;
+        seenCal[c.name] = true;
+        calSel.appendChild(new Option(c.name, c.name));
+      });
+      if (curCal && !seenCal[curCal]) calSel.appendChild(new Option(curCal + ' (saved)', curCal));
+      calSel.value = curCal;
+    }
+    var shopSel = $('bfShopList');
+    if (shopSel) {
+      var curShop = shopSel.value;
+      var todos = (todoAvail || []).slice();
+      jsonVal('bfTodoVal').forEach(function (t) {
+        if (!todos.some(function (a) { return a.id === t.id; })) todos.push({ id: t.id, name: t.name });
+      });
+      shopSel.innerHTML = '';
+      shopSel.appendChild(new Option('None', ''));
+      var seenTodo = { '': true };
+      todos.forEach(function (t) {
+        if (!t.id || seenTodo[t.id]) return;
+        seenTodo[t.id] = true;
+        shopSel.appendChild(new Option(t.name + ' (' + t.id + ')', t.id));
+      });
+      if (curShop && !seenTodo[curShop]) shopSel.appendChild(new Option(curShop + ' (saved)', curShop));
+      shopSel.value = curShop;
+    }
+  }
+  $('bfMealsRefresh').addEventListener('click', function () {
+    $('bfMealsErr').textContent = '';
+    busy($('bfMealsRefresh'), Promise.all([
+      api('api/board-settings/ha-calendars').then(function (r) { haAvail = r.calendars; drawHa(); }),
+      api('api/board-settings/ha-todos').then(function (r) { todoAvail = r.lists; drawTodos(); })
+    ]).then(drawMealPickers)).catch(function (e) { $('bfMealsErr').textContent = e.message; });
+  });
   $('bfTodoList').addEventListener('click', function () {
     $('bfTodoErr').textContent = '';
     busy($('bfTodoList'), api('api/board-settings/ha-todos')).then(function (r) { todoAvail = r.lists; drawTodos(); })
