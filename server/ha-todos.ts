@@ -39,11 +39,13 @@ export function setup({
   app,
   ha,
   lists,
+  shoppingList,
   broadcast
 }: {
   app: Express;
   ha: HomeAssistant | null;
   lists: { id: string; name: string }[];
+  shoppingList?: () => string;
   broadcast: (event: string, data: unknown) => void;
 }) {
   // a few screens on the Chores page at once ask once
@@ -73,7 +75,9 @@ export function setup({
   };
 
   app.get('/api/chores/ha', async (_req, res) => {
-    res.set('Cache-Control', 'no-store').json(await fresh());
+    const data = await fresh();
+    const shop = shoppingList?.() || '';
+    res.set('Cache-Control', 'no-store').json({ ...data, ...(shop ? { shoppingList: shop } : {}) });
   });
 
   // ------------------- //

@@ -30,6 +30,7 @@
 
 import { useState } from 'react';
 import type { PantryItem, PantryLoc } from '../../../shared/lists.ts';
+import type { HaTodoView } from '../../../shared/chores.ts';
 import { post } from '../lib/api.ts';
 import { useLive } from '../lib/live.ts';
 import { useToday } from '../lib/today.ts';
@@ -60,6 +61,11 @@ const age = (date: string, today: string) => Math.round((Date.parse(today) - Dat
 // ------------------- //
 export function Pantry({ who }: { who: Who | null }) {
   const live = useLive<View>('api/pantry', ['pantry']);
+  const haLive = useLive<HaTodoView & { shoppingList?: string }>('api/chores/ha', ['chores']);
+  const shopId = haLive.data?.shoppingList || '';
+  const shopList = shopId ? haLive.data?.lists.find(l => l.id === shopId) : undefined;
+  const [newShop, setNewShop] = useState('');
+  const [shopErr, setShopErr] = useState('');
   const today = useToday().data?.today || new Date().toISOString().slice(0, 10);
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<Partial<PantryItem> | null>(null);
@@ -78,10 +84,33 @@ export function Pantry({ who }: { who: Who | null }) {
       setErr((e as Error).message);
     }
   };
+  async function addShopItem(e: React.FormEvent) {
+    e.preventDefault();
+    const item = newShop.trim();
+    if (!item || !shopId) return;
+    setShopErr('');
+    try {
+      haLive.set(await post<HaTodoView & { shoppingList?: string }>('api/chores/ha-add', { list: shopId, item }));
+      setNewShop('');
+    } catch (err) {
+      setShopErr((err as Error).message);
+    }
+  }
+  async function toggleShopItem(uid: string, done: boolean) {
+    if (!shopId) return;
+    setShopErr('');
+    try {
+      haLive.set(
+        await post<HaTodoView & { shoppingList?: string }>('api/chores/ha-check', { list: shopId, uid, done })
+      );
+    } catch (err) {
+      setShopErr((err as Error).message);
+    }
+  }
   return (
     <Page
       id="pantry"
-      title="Pantry"
+      title={shopList ? 'Pantry & Shopping' : 'Pantry'}
       who={who}
       tools={
         can && (
@@ -125,6 +154,50 @@ export function Pantry({ who }: { who: Who | null }) {
           );
         })}
       </div>
+      {shopList && (
+        <section className="section" style={{ marginTop: 18 }}>
+          <h3>
+            <span className="emoji" aria-hidden="true">
+              🛒
+            </span>{' '}
+            {shopList.name}
+            <small>{shopList.items.filter(i => !i.done).length} needed</small>
+          </h3>
+          {can && (
+            <form onSubmit={addShopItem} style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+              <input
+                type="text"
+                value={newShop}
+                onChange={e => setNewShop(e.target.value)}
+                placeholder="Add to shopping list…"
+                aria-label="Add to shopping list"
+                style={{ flex: 1 }}
+              />
+              <Btn kind="go" type="submit">
+                + Add
+              </Btn>
+            </form>
+          )}
+          <div className="err">{shopErr || shopList.problem || ''}</div>
+          {!shopList.items.length && <div className="dim">Shopping list is empty.</div>}
+          {shopList.items.map(i => (
+            <div className="lrow" key={i.uid}>
+              <button
+                type="button"
+                className={'check' + (i.done ? ' done' : '')}
+                aria-pressed={i.done}
+                disabled={!can}
+                onClick={() => toggleShopItem(i.uid, !i.done)}
+              >
+                <span className="box" aria-hidden="true">
+                  {i.done ? '✓' : ''}
+                </span>
+                <span className="t">{i.title}</span>
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
       {edit && (
         <ItemSheet
           item={edit}

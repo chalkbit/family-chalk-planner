@@ -29,5 +29,9 @@ export const SKIPPED: { route: string; why: string }[] = [
   {
     route: 'POST /api/chores/ha-add',
     why: 'the demo has no Home Assistant to add to-do items to'
+  },
+  {
+    route: 'POST /api/meals/calendar-add',
+    why: 'the demo uses the built-in local meal plan'
   }
 ];

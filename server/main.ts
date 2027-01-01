@@ -474,6 +474,14 @@ meals.setup({
   broadcast,
   today: clock.today,
   getEvents: ym => calendar.eventsForMonth(ym),
+  addEvent: async (ev, calName) => {
+    const want = calName.trim().toLowerCase();
+    const match =
+      want === 'main'
+        ? undefined
+        : cfg.calendar.haCalendars.find(c => c.name.trim().toLowerCase() === want)?.id;
+    return calendar.addEvent(ev, match);
+  },
   calendarName: () => boardSettings.get('MEALS_CALENDAR') || cfg.mealsCalendar || '',
   mealSlots: () => meals.parseMealSlots(boardSettings.get('MEAL_SLOTS') || cfg.mealSlots)
 });
@@ -509,6 +517,7 @@ haTodos.setup({
     if (!shop || cfg.haTodoLists.some(l => l.id === shop)) return cfg.haTodoLists;
     return [...cfg.haTodoLists, { id: shop, name: 'Shopping List' }];
   })(),
+  shoppingList: () => (boardSettings.get('HA_SHOPPING_LIST') || cfg.haShoppingList || '').trim(),
   broadcast
 });
 haAlerts.setup({ app, ha, rules: cfg.haAlerts, broadcast });

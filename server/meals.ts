@@ -146,6 +146,7 @@ export function setup({
   broadcast,
   today,
   getEvents,
+  addEvent,
   calendarName,
   mealSlots
 }: {
@@ -155,6 +156,7 @@ export function setup({
   broadcast: (event: string, data: unknown) => void;
   today?: () => string;
   getEvents?: (ym: string) => Promise<BoardEvent[]>;
+  addEvent?: (ev: { title: string; date: string; allDay: boolean; time: string; minutes: number }, calName: string) => Promise<unknown>;
   calendarName?: () => string;
   mealSlots?: () => MealSlot[];
 }) {
@@ -238,6 +240,36 @@ export function setup({
       }
     }
     res.json(list());
+  });
+
+  // -------------------------------------- //
+  // | Adding a meal to the meal calendar | //
+  // -------------------------------------- //
+  app.post('/api/meals/calendar-add', async (req, res) => {
+    const calName = (calendarName?.() || '').trim();
+    if (!calName || !addEvent || !today) return res.status(400).json({ error: 'No meals calendar configured' });
+    const raw = (req.body || {}).meal || req.body || {};
+    const title = String(raw.t || '').trim().slice(0, 80);
+    if (!title) return res.status(400).json({ error: 'What’s the meal?' });
+    const slots = slotsOf();
+    const rawSlot = String(raw.slot || '').toLowerCase() as MealSlot;
+    const slot: MealSlot = slots.includes(rawSlot) ? rawSlot : slots[slots.length - 1];
+    const day = String(raw.day || '').toLowerCase() as MealDay;
+    const { start } = weekBounds(today());
+    const idx = DAY_BY_DOW.indexOf(day);
+    const date = idx >= 0 ? addDays(start, idx) : today();
+    try {
+      await addEvent(
+        { title, date, allDay: false, time: MEAL_SLOT_TIMES[slot], minutes: 60 },
+        calName
+      );
+    } catch (e) {
+      return res.status(502).json({ error: 'Calendar didn’t take it: ' + (e as Error).message });
+    }
+    updated = Date.now();
+    const meals = await calendarList(calName);
+    broadcast('meals', meals);
+    res.json(meals);
   });
 
   // ----------------------------------------- //

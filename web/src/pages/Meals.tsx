@@ -60,7 +60,8 @@ export function Meals({ who }: { who: Who | null }) {
   async function save(m: Partial<Meal>) {
     setErr('');
     try {
-      live.set(await post<MealsData>('api/meals/item', { meal: m }));
+      const endpoint = isCal && !m.id ? 'api/meals/calendar-add' : 'api/meals/item';
+      live.set(await post<MealsData>(endpoint, { meal: m }));
       setEdit(null);
     } catch (e) {
       setErr((e as Error).message);
@@ -90,8 +91,18 @@ export function Meals({ who }: { who: Who | null }) {
       who={who}
       tools={
         can &&
-        !isCal && (
-          <Btn kind="go" onClick={() => setEdit({ t: '', day: todayKey as MealDay, done: false })}>
+        live.data && (
+          <Btn
+            kind="go"
+            onClick={() =>
+              setEdit({
+                t: '',
+                day: todayKey as MealDay,
+                slot: slots[slots.length - 1],
+                done: false
+              })
+            }
+          >
             + Meal
           </Btn>
         )
@@ -156,8 +167,12 @@ export function Meals({ who }: { who: Who | null }) {
                   )}
                 </div>
               ))}
-              {can && !isCal && !list.length && (
-                <button type="button" className="add" onClick={() => setEdit({ t: '', day, done: false })}>
+              {can && live.data && !list.length && day !== '' && (
+                <button
+                  type="button"
+                  className="add"
+                  onClick={() => setEdit({ t: '', day, slot: slots[slots.length - 1], done: false })}
+                >
                   + Plan {name}
                 </button>
               )}
@@ -168,14 +183,15 @@ export function Meals({ who }: { who: Who | null }) {
       {edit && (
         <MealSheet
           meal={edit}
-          days={days}
+          days={isCal ? days.filter(Boolean) : days}
+          slots={isCal ? slots : undefined}
           err={err}
           onClose={() => {
             setEdit(null);
             setErr('');
           }}
           onSave={save}
-          onDelete={edit.id ? () => remove(edit.id!) : undefined}
+          onDelete={edit.id && !isCal ? () => remove(edit.id!) : undefined}
         />
       )}
     </Page>
@@ -189,6 +205,7 @@ export function Meals({ who }: { who: Who | null }) {
 function MealSheet({
   meal,
   days,
+  slots,
   err,
   onClose,
   onSave,
@@ -196,6 +213,7 @@ function MealSheet({
 }: {
   meal: Partial<Meal>;
   days: MealDay[];
+  slots?: Meal['slot'][];
   err: string;
   onClose: () => void;
   onSave: (m: Partial<Meal>) => void;
@@ -203,6 +221,12 @@ function MealSheet({
 }) {
   const [m, setM] = useState(meal);
   const changed = useChanged(m); // (✕ with changes: "Discard your changes?")
+  const SLOT_LABELS: Record<string, string> = {
+    breakfast: 'Breakfast (8:00 AM)',
+    brunch: 'Brunch (11:00 AM)',
+    lunch: 'Lunch (12:00 PM)',
+    dinner: 'Dinner (5:00 PM)'
+  };
   return (
     <Sheet title={meal.id ? 'Change the meal' : 'Plan a meal'} onClose={onClose} dirty={changed}>
       <form
@@ -213,7 +237,7 @@ function MealSheet({
         style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
       >
         <Field
-          label="What’s for dinner"
+          label={slots ? 'Meal' : 'What’s for dinner'}
           value={m.t || ''}
           maxLength={60}
           onChange={e => setM({ ...m, t: e.target.value })}
@@ -225,6 +249,19 @@ function MealSheet({
             </option>
           ))}
         </Pick>
+        {slots && slots.length > 0 && (
+          <Pick
+            label="Meal slot"
+            value={m.slot || slots[slots.length - 1] || 'dinner'}
+            onChange={e => setM({ ...m, slot: e.target.value as Meal['slot'] })}
+          >
+            {slots.map(s => (
+              <option key={s} value={s}>
+                {(s && SLOT_LABELS[s]) || s}
+              </option>
+            ))}
+          </Pick>
+        )}
         <div className="err">{err}</div>
         <div className="actions">
           {onDelete && (

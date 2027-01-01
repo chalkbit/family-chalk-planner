@@ -759,6 +759,7 @@ export function setup(
     '/meals/item',
     '/meals/item/delete',
     '/meals/calendar-check', // check off a calendar-backed meal (kept locally per occurrence)
+    '/meals/calendar-add', // add a meal event to the configured meals calendar
     '/jars',
     '/jars/piece',
     '/countdowns',
