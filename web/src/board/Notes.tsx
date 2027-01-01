@@ -324,44 +324,38 @@ export function MealsPage() {
       <ul>
         {groups.map(g => (
           <li key={g.day || g.meals[0].id}>
-            {g.day && (
-              <b className="mday" style={{ display: g.meals.length > 1 ? 'block' : undefined }}>
-                {g.day.slice(0, 1).toUpperCase() + g.day.slice(1)}{' '}
-              </b>
-            )}
-            {g.meals.length === 1 ? (
-              <span
-                className={g.meals[0].done && g.meals[0].source !== 'calendar' ? 'done' : ''}
+            {g.meals.map((it, idx) => (
+              <div
+                key={it.id}
                 style={{
-                  textDecoration: g.meals[0].done && g.meals[0].source !== 'calendar' ? 'line-through' : undefined
+                  display: 'flex',
+                  alignItems: 'baseline',
+                  gap: 6,
+                  opacity: it.done && it.source !== 'calendar' ? 0.5 : 1,
+                  textDecoration: it.done && it.source !== 'calendar' ? 'line-through' : undefined
                 }}
               >
-                {g.meals[0].slot && labelStyle !== 'none' && (
-                  <span className="mslot" style={{ opacity: 0.78 }}>
-                    {slotTag(g.meals[0].slot)}
-                  </span>
+                {g.day && (
+                  <b
+                    className="mday"
+                    style={{
+                      flex: '0 0 auto',
+                      visibility: idx === 0 ? 'visible' : 'hidden'
+                    }}
+                  >
+                    {g.day.slice(0, 1).toUpperCase() + g.day.slice(1)}
+                  </b>
                 )}
-                {g.meals[0].t}
-              </span>
-            ) : (
-              g.meals.map(it => (
-                <div
-                  key={it.id}
-                  style={{
-                    paddingLeft: 10,
-                    opacity: it.done && it.source !== 'calendar' ? 0.5 : 1,
-                    textDecoration: it.done && it.source !== 'calendar' ? 'line-through' : undefined
-                  }}
-                >
+                <span>
                   {it.slot && labelStyle !== 'none' && (
                     <span className="mslot" style={{ opacity: 0.78 }}>
                       {slotTag(it.slot)}
                     </span>
                   )}
                   {it.t}
-                </div>
-              ))
-            )}
+                </span>
+              </div>
+            ))}
           </li>
         ))}
         <li className="more" style={{ display: 'none' }} />
