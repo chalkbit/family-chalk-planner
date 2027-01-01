@@ -25,5 +25,9 @@ export const SKIPPED: { route: string; why: string }[] = [
   {
     route: 'POST /api/test/clean-media',
     why: "only for the board's own tests (TEST_ROUTES), never on a family's board"
+  },
+  {
+    route: 'POST /api/chores/ha-add',
+    why: 'the demo has no Home Assistant to add to-do items to'
   }
 ];

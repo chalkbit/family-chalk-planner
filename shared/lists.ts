@@ -33,15 +33,23 @@
 // ------------- //
 // Meal plan: each meal on a day of the week, or on none ('')                //
 export type MealDay = '' | 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
+export type MealSlot = 'breakfast' | 'brunch' | 'lunch' | 'dinner';
 export interface Meal {
   id: string;
-  t: string; // what's for dinner
+  t: string; // what's for dinner (or the slot's meal)
   day: MealDay;
   done: boolean;
+  slot?: MealSlot;
+  url?: string; // optional recipe link (never fetched by the server)
+  notes?: string;
+  source?: 'local' | 'calendar';
 }
 export interface Meals {
   items: Meal[];
   updated?: number;
+  mode?: 'local' | 'calendar';
+  slots?: MealSlot[];
+  calendarName?: string;
 }
 
 // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //

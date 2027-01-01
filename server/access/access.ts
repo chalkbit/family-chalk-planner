@@ -758,6 +758,7 @@ export function setup(
     '/meals',
     '/meals/item',
     '/meals/item/delete',
+    '/meals/calendar-check', // check off a calendar-backed meal (kept locally per occurrence)
     '/jars',
     '/jars/piece',
     '/countdowns',
@@ -782,6 +783,7 @@ export function setup(
     '/frame',
     '/chores/check',
     '/chores/ha-check', // a Home Assistant to-do list
+    '/chores/ha-add', // add an item to a Home Assistant to-do list
     // reminders, timers, the pantry and the right-hand column's pages
     '/reminders',
     '/reminders/item',

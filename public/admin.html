@@ -336,6 +336,15 @@ button:disabled{opacity:.5;cursor:default}
         <div class="err" id="bfTodoErr"></div>
         <input type="hidden" id="bfTodoVal" data-k="HA_TODO_LISTS">
       </div>
+      <div class="card" id="bfMealsCard">
+        <h2>Meal plan &amp; shopping list</h2>
+        <p class="dim">Leave blank to keep using the board’s built-in local meal plan. To drive it from a calendar instead, enter the calendar name (or <b>main</b> for the primary calendar). Meal slots use start times (06–11 breakfast, 11–15 lunch/brunch, 15–21 dinner; all-day defaults to the last slot).</p>
+        <div class="row">
+          <div><label for="bfMealsCal">Meals calendar (optional)</label><input id="bfMealsCal" data-k="MEALS_CALENDAR" autocomplete="off" spellcheck="false" placeholder="Meals (blank = local)"></div>
+          <div><label for="bfMealSlots">Meal slots</label><input id="bfMealSlots" data-k="MEAL_SLOTS" autocomplete="off" spellcheck="false" placeholder="dinner (or breakfast,brunch,lunch,dinner)"></div>
+        </div>
+        <label for="bfShopList">Home Assistant shopping list entity (optional)</label><input id="bfShopList" data-k="HA_SHOPPING_LIST" autocomplete="off" spellcheck="false" placeholder="todo.shopping_list">
+      </div>
       <div class="card" id="bfAlertCard" hidden>
         <h2>Home Assistant alerts</h2>
         <p class="dim">Words at the top of the Notes column, on every screen, while something in Home Assistant is in a state: the garage door <b>open</b> (“🚗 The garage is open”), the washer <b>off</b> (“🧺 Laundry’s done”), a person <b>home</b> (“🏠 Josh is home”). They go when it changes. Up to 8.</p>

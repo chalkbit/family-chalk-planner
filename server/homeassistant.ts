@@ -255,6 +255,11 @@ export function makeHomeAssistant({
       method: 'POST',
       body: { entity_id: entity, item: uid, status: done ? 'completed' : 'needs_action' }
     });
+  const addTodo = (entity: string, item: string) =>
+    rest('/services/todo/add_item', {
+      method: 'POST',
+      body: { entity_id: entity, item }
+    });
 
   // ---------------------------------- //
   // | Motion sensors, as they turn on | //
@@ -371,7 +376,8 @@ export function makeHomeAssistant({
     deleteEvent,
     todoLists,
     todoItems,
-    setTodo
+    setTodo,
+    addTodo
   };
 }
 export type HomeAssistant = ReturnType<typeof makeHomeAssistant>;

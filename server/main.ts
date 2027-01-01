@@ -465,7 +465,16 @@ kids.setup({
   today: clock.today
 });
 theme.setup({ app, kv, broadcast });
-meals.setup({ app, db, broadcast });
+meals.setup({
+  app,
+  db,
+  kv,
+  broadcast,
+  today: clock.today,
+  getEvents: ym => calendar.eventsForMonth(ym),
+  calendarName: () => boardSettings.get('MEALS_CALENDAR') || cfg.mealsCalendar || '',
+  mealSlots: () => meals.parseMealSlots(boardSettings.get('MEAL_SLOTS') || cfg.mealSlots)
+});
 // school lunch: its pictures kept with the uploads, so they ride along with the backups
 lunch.setup({
   app,
@@ -489,8 +498,17 @@ const choresOf = chores.setup({
   kidOf: req => who.kidOf(req),
   who: req => who.whoOf(req)
 });
-// the Home Assistant app: its to-do lists on the Chores page
-haTodos.setup({ app, ha, lists: cfg.haTodoLists, broadcast });
+// the Home Assistant app: its to-do lists on the Chores page (plus optional shopping list)
+haTodos.setup({
+  app,
+  ha,
+  lists: (() => {
+    const shop = (boardSettings.get('HA_SHOPPING_LIST') || cfg.haShoppingList || '').trim();
+    if (!shop || cfg.haTodoLists.some(l => l.id === shop)) return cfg.haTodoLists;
+    return [...cfg.haTodoLists, { id: shop, name: 'Shopping List' }];
+  })(),
+  broadcast
+});
 haAlerts.setup({ app, ha, rules: cfg.haAlerts, broadcast });
 
 // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //

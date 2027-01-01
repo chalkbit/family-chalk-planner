@@ -51,6 +51,9 @@ export function Meals({ who }: { who: Who | null }) {
   const [err, setErr] = useState('');
   const can = (who?.rank || 0) >= RANK.family;
   const items = live.data?.items || [];
+  const isCal = live.data?.mode === 'calendar';
+  const slots = live.data?.slots || ['dinner'];
+  const multiSlot = slots.length > 1;
   const todayKey = today ? DAY_KEYS[dowOf(today.today)] : '';
   const days: MealDay[] = [...weekOrder(today?.weekStart || 0).map(i => DAY_KEYS[i]), ''];
 
@@ -63,6 +66,18 @@ export function Meals({ who }: { who: Who | null }) {
       setErr((e as Error).message);
     }
   }
+  async function toggleCheck(m: Meal) {
+    setErr('');
+    try {
+      if (isCal || m.source === 'calendar') {
+        live.set(await post<MealsData>('api/meals/calendar-check', { id: m.id, done: !m.done }));
+      } else {
+        await save({ ...m, done: !m.done });
+      }
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  }
   async function remove(id: string) {
     live.set(await post<MealsData>('api/meals/item/delete', { id }));
     setEdit(null);
@@ -71,10 +86,11 @@ export function Meals({ who }: { who: Who | null }) {
   return (
     <Page
       id="meals"
-      title="Meal plan"
+      title={isCal && live.data?.calendarName ? `Meal plan · ${live.data.calendarName}` : 'Meal plan'}
       who={who}
       tools={
-        can && (
+        can &&
+        !isCal && (
           <Btn kind="go" onClick={() => setEdit({ t: '', day: todayKey as MealDay, done: false })}>
             + Meal
           </Btn>
@@ -82,7 +98,13 @@ export function Meals({ who }: { who: Who | null }) {
       }
     >
       <div className="err">{!edit && err}</div>
-      {live.data && !items.length && <div className="empty">Nothing planned yet{can ? ' — tap + Meal.' : '.'}</div>}
+      {live.data && !items.length && (
+        <div className="empty">
+          {isCal
+            ? `No meals on ${live.data.calendarName || 'the meal calendar'} this week.`
+            : `Nothing planned yet${can ? ' — tap + Meal.' : '.'}`}
+        </div>
+      )}
       <div className="daygrid">
         {days.map(day => {
           const list = items.filter(m => m.day === day);
@@ -101,21 +123,40 @@ export function Meals({ who }: { who: Who | null }) {
                     className={'check' + (m.done ? ' done' : '')}
                     aria-pressed={m.done}
                     disabled={!can}
-                    onClick={() => save({ ...m, done: !m.done })}
+                    onClick={() => toggleCheck(m)}
                   >
                     <span className="box" aria-hidden="true">
                       {m.done ? '✓' : ''}
                     </span>
-                    <span className="t">{m.t}</span>
+                    <span className="t">
+                      {multiSlot && m.slot ? (
+                        <small style={{ opacity: 0.7, marginRight: 6, textTransform: 'capitalize' }}>
+                          {m.slot}
+                        </small>
+                      ) : null}
+                      {m.t}
+                    </span>
                   </button>
-                  {can && (
+                  {m.url && (
+                    <a
+                      href={m.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn round"
+                      aria-label={`Recipe for ${m.t}`}
+                      title="Open recipe"
+                    >
+                      ↗
+                    </a>
+                  )}
+                  {can && !isCal && (
                     <Btn kind="round" aria-label={`Change ${m.t}`} onClick={() => setEdit(m)}>
                       ✎
                     </Btn>
                   )}
                 </div>
               ))}
-              {can && !list.length && (
+              {can && !isCal && !list.length && (
                 <button type="button" className="add" onClick={() => setEdit({ t: '', day, done: false })}>
                   + Plan {name}
                 </button>

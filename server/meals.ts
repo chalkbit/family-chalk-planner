@@ -42,16 +42,76 @@
 import crypto from 'node:crypto';
 import type { Express } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
-import type { Meal, MealDay, Meals } from '../shared/lists.ts';
+import type { Meal, MealDay, MealSlot, Meals } from '../shared/lists.ts';
+import type { BoardEvent } from './calendar/ical.ts';
+import { addDays } from './dates.ts';
 
 // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
 // -------------------------------- //
 // | Checking what a screen sends | //
 // -------------------------------- //
 const DAYS: MealDay[] = ['', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const DAY_BY_DOW: MealDay[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+export const DEFAULT_MEAL_SLOTS: MealSlot[] = ['dinner'];
+export const MEAL_SLOT_TIMES: Record<MealSlot, string> = {
+  breakfast: '08:00',
+  brunch: '11:00',
+  lunch: '12:00',
+  dinner: '17:00'
+};
+const VALID_SLOTS: MealSlot[] = ['breakfast', 'brunch', 'lunch', 'dinner'];
 const MAX = 21;
 const isId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{1,16}$/.test(v);
 const newId = () => 'm' + crypto.randomBytes(5).toString('hex');
+const DONE_KEY = 'meals_calendar_done';
+
+export function parseMealSlots(raw?: string | null): MealSlot[] {
+  const parts = String(raw || '')
+    .split(',')
+    .map(s => s.trim().toLowerCase())
+    .filter((s): s is MealSlot => (VALID_SLOTS as string[]).includes(s));
+  const unique = [...new Set(parts)];
+  return unique.length ? unique : [...DEFAULT_MEAL_SLOTS];
+}
+
+// Map an event start time ("HH:MM") into one of the configured meal slots.
+// Ranges: 06:00–10:59 breakfast, 11:00–14:59 lunch (brunch at 11:00–11:59 if
+// enabled), 15:00–20:59 dinner. All-day or out-of-range -> last/primary slot.
+export function slotFromTime(hm: string | null | undefined, slots: MealSlot[] = DEFAULT_MEAL_SLOTS): MealSlot {
+  const list = slots.length ? slots : DEFAULT_MEAL_SLOTS;
+  const fallback = list[list.length - 1];
+  if (!hm) return fallback;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hm.trim());
+  if (!m) return fallback;
+  const mins = Number(m[1]) * 60 + Number(m[2]);
+  if (mins >= 6 * 60 && mins < 11 * 60 && list.includes('breakfast')) return 'breakfast';
+  if (mins >= 11 * 60 && mins < 12 * 60 && list.includes('brunch')) return 'brunch';
+  if (mins >= 11 * 60 && mins < 15 * 60 && list.includes('lunch')) return 'lunch';
+  if (mins >= 11 * 60 && mins < 15 * 60 && list.includes('brunch')) return 'brunch';
+  if (mins >= 15 * 60 && mins < 21 * 60 && list.includes('dinner')) return 'dinner';
+  return fallback;
+}
+
+// Extract the first http(s) URL from plain text (display-only; never fetched).
+export function extractUrl(text: string | null | undefined): string | undefined {
+  if (!text) return undefined;
+  const m = /https?:\/\/[^\s<>)"']+/i.exec(text);
+  return m ? m[0].replace(/[.,;:]+$/, '') : undefined;
+}
+
+function weekBounds(today: string): { start: string; end: string; months: string[] } {
+  const [y, m, d] = today.split('-').map(Number);
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const start = addDays(today, -dow);
+  const end = addDays(start, 6);
+  const months = [...new Set([start.slice(0, 7), end.slice(0, 7)])];
+  return { start, end, months };
+}
+
+function dayOfDate(iso: string): MealDay {
+  const [y, m, d] = iso.split('-').map(Number);
+  return DAY_BY_DOW[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+}
 
 // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
 // ------------ //
@@ -82,11 +142,21 @@ function cleanMeal(raw: unknown): Omit<Meal, 'id'> & { id?: string; hasDay: bool
 export function setup({
   app,
   db,
-  broadcast
+  kv,
+  broadcast,
+  today,
+  getEvents,
+  calendarName,
+  mealSlots
 }: {
   app: Express;
   db: DatabaseSync;
+  kv?: { get: (k: string) => string | null; set: (k: string, v: string) => void };
   broadcast: (event: string, data: unknown) => void;
+  today?: () => string;
+  getEvents?: (ym: string) => Promise<BoardEvent[]>;
+  calendarName?: () => string;
+  mealSlots?: () => MealSlot[];
 }) {
   const q = {
     all: db.prepare('SELECT id, title, day, done FROM meals ORDER BY sort, rowid'),
@@ -98,15 +168,59 @@ export function setup({
     del: db.prepare('DELETE FROM meals WHERE id = ?')
   };
   let updated = Date.now();
+  const slotsOf = (): MealSlot[] => (mealSlots ? mealSlots() : [...DEFAULT_MEAL_SLOTS]);
+  const doneMap = (): Record<string, boolean> => {
+    if (!kv) return {};
+    try {
+      const parsed = JSON.parse(kv.get(DONE_KEY) || '{}');
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  };
   const list = (): Meals => ({
     items: (q.all.all() as { id: string; title: string; day: MealDay; done: number }[]).map(r => ({
       id: r.id,
       t: r.title,
       day: r.day,
-      done: !!r.done
+      done: !!r.done,
+      source: 'local'
     })),
-    updated
+    updated,
+    mode: 'local',
+    slots: slotsOf()
   });
+  const calendarList = async (calName: string): Promise<Meals> => {
+    const slots = slotsOf();
+    if (!getEvents || !today) return { ...list(), mode: 'calendar', calendarName: calName, slots };
+    const { start, end, months } = weekBounds(today());
+    const fetched = (await Promise.all(months.map(ym => getEvents(ym)))).flat();
+    const want = calName.trim().toLowerCase();
+    const done = doneMap();
+    const items: Meal[] = fetched
+      .filter(ev => {
+        if (ev.start > end || ev.end < start) return false;
+        if (want === 'main') return !ev.cal;
+        return (ev.cal || '').trim().toLowerCase() === want;
+      })
+      .map(ev => {
+        const eventKey = ev.ref?.href || ev.title;
+        const dateKey = `${eventKey}:${ev.start}`;
+        const url = extractUrl((ev as BoardEvent & { url?: string; description?: string }).url || (ev as BoardEvent & { description?: string }).description);
+        const desc = (ev as BoardEvent & { description?: string }).description;
+        return {
+          id: dateKey,
+          t: ev.title.slice(0, 80),
+          day: dayOfDate(ev.start),
+          done: !!done[dateKey],
+          slot: slotFromTime(ev.hm, slots),
+          ...(url ? { url } : {}),
+          ...(desc ? { notes: desc.slice(0, 500) } : {}),
+          source: 'calendar' as const
+        };
+      });
+    return { items, updated, mode: 'calendar', slots, calendarName: calName };
+  };
   const changed = () => {
     updated = Date.now();
     const meals = list();
@@ -114,7 +228,36 @@ export function setup({
     return meals;
   };
 
-  app.get('/api/meals', (_req, res) => res.json(list()));
+  app.get('/api/meals', async (_req, res) => {
+    const calName = (calendarName?.() || '').trim();
+    if (calName && getEvents && today) {
+      try {
+        return res.json(await calendarList(calName));
+      } catch (e) {
+        return res.status(502).json({ error: 'Calendar didn’t answer: ' + (e as Error).message });
+      }
+    }
+    res.json(list());
+  });
+
+  // ----------------------------------------- //
+  // | Checking off a calendar-backed meal | //
+  // ----------------------------------------- //
+  app.post('/api/meals/calendar-check', async (req, res) => {
+    const { id, done } = (req.body || {}) as { id?: unknown; done?: unknown };
+    if (typeof id !== 'string' || !id || id.length > 300) return res.status(400).json({ error: 'Bad meal id' });
+    if (kv) {
+      const map = doneMap();
+      if (done) map[id] = true;
+      else delete map[id];
+      kv.set(DONE_KEY, JSON.stringify(map));
+    }
+    updated = Date.now();
+    const calName = (calendarName?.() || '').trim();
+    const meals = calName && getEvents && today ? await calendarList(calName) : list();
+    broadcast('meals', meals);
+    res.json(meals);
+  });
 
   // ------------------ //
   // | The whole list | //

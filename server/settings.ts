@@ -147,6 +147,12 @@ export const FIELDS: Record<string, Field> = {
     check: v =>
       jsonList(v, c => typeof c.id === 'string' && /^todo\.[a-z0-9_]{1,200}$/.test(c.id) && isName(c.name, 100))
   },
+  // optional Home Assistant todo.* entity shown beside the Meal Plan as the shopping list
+  HA_SHOPPING_LIST: { type: 'text', max: 210 },
+  // optional calendar name (or 'main') that backs the Meal Plan
+  MEALS_CALENDAR: { type: 'text', max: 200 },
+  // comma-separated meal slots in order: breakfast, brunch, lunch, dinner (default: dinner)
+  MEAL_SLOTS: { type: 'text', max: 60 },
   // the Home Assistant app: alerts on the board while an entity is in a state: [{ entity, state, text }]
   HA_ALERTS: {
     type: 'json',

@@ -93,6 +93,24 @@ export function setup({
     res.json(await fresh());
   });
 
+  // ------------------ //
+  // | Adding an item | //
+  // ------------------ //
+  app.post('/api/chores/ha-add', async (req, res) => {
+    const { list, item } = (req.body || {}) as { list?: unknown; item?: unknown };
+    const text = typeof item === 'string' ? item.trim().slice(0, 200) : '';
+    if (!ha || !lists.some(l => l.id === list)) return res.status(404).json({ error: 'That list isn’t on the board' });
+    if (!text) return res.status(400).json({ error: 'What should be added?' });
+    try {
+      await ha.addTodo(String(list), text);
+    } catch (e) {
+      return res.status(502).json({ error: 'Home Assistant didn’t take it: ' + (e as Error).message });
+    }
+    last = null;
+    broadcast('chores', { at: Date.now() });
+    res.json(await fresh());
+  });
+
   // ⚙️ Board: the to-do lists Home Assistant has, to pick from
   app.get('/api/board-settings/ha-todos', async (_req, res) => {
     if (!ha) return res.status(404).json({ error: 'Only in the Home Assistant app' });
