@@ -66,6 +66,8 @@ export function Pantry({ who }: { who: Who | null }) {
   const shopList = shopId ? haLive.data?.lists.find(l => l.id === shopId) : undefined;
   const [newShop, setNewShop] = useState('');
   const [shopErr, setShopErr] = useState('');
+  const [hidePantry, setHidePantry] = useState(false);
+  const [hideShop, setHideShop] = useState(false);
   const today = useToday().data?.today || new Date().toISOString().slice(0, 10);
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<Partial<PantryItem> | null>(null);
@@ -122,81 +124,154 @@ export function Pantry({ who }: { who: Who | null }) {
     >
       <Field label="Find" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="rice, milk…" />
       <div className="err">{!edit && err}</div>
-      {live.data && !live.data.items.length && (
-        <div className="empty">The pantry list is empty{can ? ' — tap + Add.' : '.'}</div>
-      )}
-      <div className="daygrid">
-        {LOCS.map(([loc, name, icon]) => {
-          const list = items.filter(i => i.loc === loc);
-          if (!list.length) return null;
-          return (
-            <section className="section" key={loc}>
-              <h3>
-                <span className="emoji" aria-hidden="true">
-                  {icon}
-                </span>{' '}
-                {name}
-                <small>{list.length}</small>
-              </h3>
-              {list.map(i => (
-                <button key={i.id} type="button" className="check" disabled={!can} onClick={() => setEdit(i)}>
-                  <span className="t">
-                    {i.name}
-                    {i.qty && <span className="dim"> · {i.qty}</span>}
-                    <span className="meta">
-                      {age(i.date, today) <= 0 ? 'today' : `${age(i.date, today)} days ago`}
-                      {i.notes && ` · ${i.notes}`}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </section>
-          );
-        })}
-      </div>
-      {shopList && (
-        <section className="section" style={{ marginTop: 18 }}>
-          <h3>
-            <span className="emoji" aria-hidden="true">
-              🛒
-            </span>{' '}
-            {shopList.name}
-            <small>{shopList.items.filter(i => !i.done).length} needed</small>
-          </h3>
-          {can && (
-            <form onSubmit={addShopItem} style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-              <input
-                type="text"
-                value={newShop}
-                onChange={e => setNewShop(e.target.value)}
-                placeholder="Add to shopping list…"
-                aria-label="Add to shopping list"
-                style={{ flex: 1 }}
-              />
-              <Btn kind="go" type="submit">
-                + Add
-              </Btn>
-            </form>
-          )}
-          <div className="err">{shopErr || shopList.problem || ''}</div>
-          {!shopList.items.length && <div className="dim">Shopping list is empty.</div>}
-          {shopList.items.map(i => (
-            <div className="lrow" key={i.uid}>
-              <button
-                type="button"
-                className={'check' + (i.done ? ' done' : '')}
-                aria-pressed={i.done}
-                disabled={!can}
-                onClick={() => toggleShopItem(i.uid, !i.done)}
-              >
-                <span className="box" aria-hidden="true">
-                  {i.done ? '✓' : ''}
-                </span>
-                <span className="t">{i.title}</span>
-              </button>
+      {shopList ? (
+        <>
+          {(hidePantry || hideShop) && (
+            <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+              {hidePantry && <Btn onClick={() => setHidePantry(false)}>Show Pantry</Btn>}
+              {hideShop && <Btn onClick={() => setHideShop(false)}>Show {shopList.name}</Btn>}
             </div>
-          ))}
-        </section>
+          )}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: !hidePantry && !hideShop ? 'repeat(auto-fit, minmax(280px, 1fr))' : '1fr',
+              gap: 16,
+              alignItems: 'start'
+            }}
+          >
+            {!hidePantry && (
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <h2 style={{ margin: 0, fontSize: 18 }}>🥫 Pantry</h2>
+                  {!hideShop && (
+                    <Btn kind="round" aria-label="Hide Pantry column" title="Hide Pantry" onClick={() => setHidePantry(true)}>
+                      Hide
+                    </Btn>
+                  )}
+                </div>
+                {live.data && !live.data.items.length && (
+                  <div className="empty">The pantry list is empty{can ? ' — tap + Add.' : '.'}</div>
+                )}
+                <div className="daygrid">
+                  {LOCS.map(([loc, name, icon]) => {
+                    const list = items.filter(i => i.loc === loc);
+                    if (!list.length) return null;
+                    return (
+                      <section className="section" key={loc}>
+                        <h3>
+                          <span className="emoji" aria-hidden="true">
+                            {icon}
+                          </span>{' '}
+                          {name}
+                          <small>{list.length}</small>
+                        </h3>
+                        {list.map(i => (
+                          <button key={i.id} type="button" className="check" disabled={!can} onClick={() => setEdit(i)}>
+                            <span className="t">
+                              {i.name}
+                              {i.qty && <span className="dim"> · {i.qty}</span>}
+                              <span className="meta">
+                                {age(i.date, today) <= 0 ? 'today' : `${age(i.date, today)} days ago`}
+                                {i.notes && ` · ${i.notes}`}
+                              </span>
+                            </span>
+                          </button>
+                        ))}
+                      </section>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {!hideShop && (
+              <section className="section">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <h3 style={{ margin: 0 }}>
+                    <span className="emoji" aria-hidden="true">
+                      🛒
+                    </span>{' '}
+                    {shopList.name}
+                    <small>{shopList.items.filter(i => !i.done).length} needed</small>
+                  </h3>
+                  {!hidePantry && (
+                    <Btn kind="round" aria-label={`Hide ${shopList.name} column`} title={`Hide ${shopList.name}`} onClick={() => setHideShop(true)}>
+                      Hide
+                    </Btn>
+                  )}
+                </div>
+                {can && (
+                  <form onSubmit={addShopItem} style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+                    <input
+                      type="text"
+                      value={newShop}
+                      onChange={e => setNewShop(e.target.value)}
+                      placeholder="Add to shopping list…"
+                      aria-label="Add to shopping list"
+                      style={{ flex: 1 }}
+                    />
+                    <Btn kind="go" type="submit">
+                      + Add
+                    </Btn>
+                  </form>
+                )}
+                <div className="err">{shopErr || shopList.problem || ''}</div>
+                {!shopList.items.length && <div className="dim">Shopping list is empty.</div>}
+                {shopList.items.map(i => (
+                  <div className="lrow" key={i.uid}>
+                    <button
+                      type="button"
+                      className={'check' + (i.done ? ' done' : '')}
+                      aria-pressed={i.done}
+                      disabled={!can}
+                      onClick={() => toggleShopItem(i.uid, !i.done)}
+                    >
+                      <span className="box" aria-hidden="true">
+                        {i.done ? '✓' : ''}
+                      </span>
+                      <span className="t">{i.title}</span>
+                    </button>
+                  </div>
+                ))}
+              </section>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          {live.data && !live.data.items.length && (
+            <div className="empty">The pantry list is empty{can ? ' — tap + Add.' : '.'}</div>
+          )}
+          <div className="daygrid">
+            {LOCS.map(([loc, name, icon]) => {
+              const list = items.filter(i => i.loc === loc);
+              if (!list.length) return null;
+              return (
+                <section className="section" key={loc}>
+                  <h3>
+                    <span className="emoji" aria-hidden="true">
+                      {icon}
+                    </span>{' '}
+                    {name}
+                    <small>{list.length}</small>
+                  </h3>
+                  {list.map(i => (
+                    <button key={i.id} type="button" className="check" disabled={!can} onClick={() => setEdit(i)}>
+                      <span className="t">
+                        {i.name}
+                        {i.qty && <span className="dim"> · {i.qty}</span>}
+                        <span className="meta">
+                          {age(i.date, today) <= 0 ? 'today' : `${age(i.date, today)} days ago`}
+                          {i.notes && ` · ${i.notes}`}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </section>
+              );
+            })}
+          </div>
+        </>
       )}
       {edit && (
         <ItemSheet
