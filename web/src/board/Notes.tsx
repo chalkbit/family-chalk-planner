@@ -312,19 +312,51 @@ export function MealsPage() {
     if (!s || labelStyle === 'none') return '';
     return labelStyle === 'icon' ? `${slotIcons[s] || '🍽️'} ` : `${s.slice(0, 1).toUpperCase() + s.slice(1)}: `;
   };
+  const groups: { day: string; meals: typeof items }[] = [];
+  for (const it of items) {
+    const last = groups[groups.length - 1];
+    if (last && last.day === (it.day || '')) last.meals.push(it);
+    else groups.push({ day: it.day || '', meals: [it] });
+  }
   return (
     <div className="npage meals" ref={box}>
       <SectionHeading k="meals" names={names} />
       <ul>
-        {items.map(it => (
-          <li key={it.id} className={it.done ? 'done' : ''}>
-            {it.day && <b className="mday">{it.day.slice(0, 1).toUpperCase() + it.day.slice(1)} </b>}
-            {it.slot && labelStyle !== 'none' && (
-              <span className="mslot" style={{ opacity: 0.78 }}>
-                {slotTag(it.slot)}
-              </span>
+        {groups.map(g => (
+          <li key={g.day || g.meals[0].id}>
+            {g.day && (
+              <b className="mday" style={{ display: g.meals.length > 1 ? 'block' : undefined }}>
+                {g.day.slice(0, 1).toUpperCase() + g.day.slice(1)}{' '}
+              </b>
             )}
-            {it.t}
+            {g.meals.length === 1 ? (
+              <span className={g.meals[0].done ? 'done' : ''} style={{ textDecoration: g.meals[0].done ? 'line-through' : undefined }}>
+                {g.meals[0].slot && labelStyle !== 'none' && (
+                  <span className="mslot" style={{ opacity: 0.78 }}>
+                    {slotTag(g.meals[0].slot)}
+                  </span>
+                )}
+                {g.meals[0].t}
+              </span>
+            ) : (
+              g.meals.map(it => (
+                <div
+                  key={it.id}
+                  style={{
+                    paddingLeft: 10,
+                    opacity: it.done ? 0.5 : 1,
+                    textDecoration: it.done ? 'line-through' : undefined
+                  }}
+                >
+                  {it.slot && labelStyle !== 'none' && (
+                    <span className="mslot" style={{ opacity: 0.78 }}>
+                      {slotTag(it.slot)}
+                    </span>
+                  )}
+                  {it.t}
+                </div>
+              ))
+            )}
           </li>
         ))}
         <li className="more" style={{ display: 'none' }} />
