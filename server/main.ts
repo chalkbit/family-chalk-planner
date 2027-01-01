@@ -512,11 +512,7 @@ const choresOf = chores.setup({
 haTodos.setup({
   app,
   ha,
-  lists: (() => {
-    const shop = (boardSettings.get('HA_SHOPPING_LIST') || cfg.haShoppingList || '').trim();
-    if (!shop || cfg.haTodoLists.some(l => l.id === shop)) return cfg.haTodoLists;
-    return [...cfg.haTodoLists, { id: shop, name: 'Shopping List' }];
-  })(),
+  lists: cfg.haTodoLists,
   shoppingList: () => (boardSettings.get('HA_SHOPPING_LIST') || cfg.haShoppingList || '').trim(),
   broadcast
 });

@@ -783,11 +783,12 @@ button:disabled{opacity:.5;cursor:default}
     if (!all.length) box.appendChild(el('div', 'dim', todoAvail ? 'Home Assistant has no to-do lists yet (Settings → Devices & services → Add integration → Local To-do).' : 'Press “List Home Assistant’s to-do lists” to choose.'));
     drawMealPickers();
   }
-  // single-select dropdowns for MEALS_CALENDAR and HA_SHOPPING_LIST
+  // single-select dropdowns for MEALS_CALENDAR, TRASH_CALENDAR and HA_SHOPPING_LIST
   function drawMealPickers() {
+    var F = (bf && bf.data && bf.data.fields) || {};
     var calSel = $('bfMealsCal');
     if (calSel) {
-      var curCal = calSel.value;
+      var curCal = calSel.dataset.typed ? calSel.value : ((F.MEALS_CALENDAR && F.MEALS_CALENDAR.value) || calSel.value || '');
       var cals = (haAvail || []).slice();
       jsonVal('bfHaVal').forEach(function (c) {
         if (!cals.some(function (a) { return a.name === c.name; })) cals.push({ id: c.id, name: c.name });
@@ -806,7 +807,7 @@ button:disabled{opacity:.5;cursor:default}
     }
     var trashSel = $('bfTrashCal');
     if (trashSel) {
-      var curTrash = trashSel.value;
+      var curTrash = trashSel.dataset.typed ? trashSel.value : ((F.TRASH_CALENDAR && F.TRASH_CALENDAR.value) || trashSel.value || '');
       var tcals = (haAvail || []).slice();
       jsonVal('bfHaVal').forEach(function (c) {
         if (!tcals.some(function (a) { return a.name === c.name; })) tcals.push({ id: c.id, name: c.name });
@@ -825,7 +826,7 @@ button:disabled{opacity:.5;cursor:default}
     }
     var shopSel = $('bfShopList');
     if (shopSel) {
-      var curShop = shopSel.value;
+      var curShop = shopSel.dataset.typed ? shopSel.value : ((F.HA_SHOPPING_LIST && F.HA_SHOPPING_LIST.value) || shopSel.value || '');
       var todos = (todoAvail || []).slice();
       jsonVal('bfTodoVal').forEach(function (t) {
         if (!todos.some(function (a) { return a.id === t.id; })) todos.push({ id: t.id, name: t.name });

@@ -49,25 +49,45 @@ export function setup({
   broadcast: (event: string, data: unknown) => void;
 }) {
   // a few screens on the Chores page at once ask once
-  let last: { at: number; v: Promise<HaTodoView> } | null = null;
-  async function view(): Promise<HaTodoView> {
+  type FullView = HaTodoView & { shoppingList?: string; shopping?: HaTodoView['lists'][number] };
+  let last: { at: number; v: Promise<FullView> } | null = null;
+  const shopIdOf = () => (shoppingList?.() || '').trim();
+  const allowed = (id: unknown) =>
+    typeof id === 'string' && (lists.some(l => l.id === id) || (shopIdOf() !== '' && shopIdOf() === id));
+  async function loadOne(id: string, name: string) {
+    if (!ha) return { id, name, items: [] };
+    try {
+      const items = await ha.todoItems(id);
+      return {
+        id,
+        name,
+        items: items.map(i => ({ uid: i.uid, title: i.summary, done: i.status === 'completed' }))
+      };
+    } catch (e) {
+      return { id, name, items: [], problem: (e as Error).message };
+    }
+  }
+  async function view(): Promise<FullView> {
     if (!ha) return { lists: [] };
-    return {
-      lists: await Promise.all(
-        lists.map(async l => {
-          try {
-            const items = await ha.todoItems(l.id);
-            return {
-              id: l.id,
-              name: l.name,
-              items: items.map(i => ({ uid: i.uid, title: i.summary, done: i.status === 'completed' }))
-            };
-          } catch (e) {
-            return { id: l.id, name: l.name, items: [], problem: (e as Error).message };
-          }
-        })
-      )
-    };
+    const shopId = shopIdOf();
+    const outLists = await Promise.all(lists.map(l => loadOne(l.id, l.name)));
+    let shopping: HaTodoView['lists'][number] | undefined;
+    if (shopId) {
+      const existing = outLists.find(l => l.id === shopId);
+      if (existing) {
+        shopping = existing;
+      } else {
+        let name = 'Shopping List';
+        try {
+          const all = await ha.todoLists();
+          name = all.find(t => t.id === shopId)?.name || name;
+        } catch {
+          // keep default name
+        }
+        shopping = await loadOne(shopId, name);
+      }
+    }
+    return { lists: outLists, ...(shopId ? { shoppingList: shopId, shopping } : {}) };
   }
   const fresh = () => {
     if (!last || Date.now() - last.at > 15e3) last = { at: Date.now(), v: view() };
@@ -75,9 +95,7 @@ export function setup({
   };
 
   app.get('/api/chores/ha', async (_req, res) => {
-    const data = await fresh();
-    const shop = shoppingList?.() || '';
-    res.set('Cache-Control', 'no-store').json({ ...data, ...(shop ? { shoppingList: shop } : {}) });
+    res.set('Cache-Control', 'no-store').json(await fresh());
   });
 
   // ------------------- //
@@ -85,7 +103,7 @@ export function setup({
   // ------------------- //
   app.post('/api/chores/ha-check', async (req, res) => {
     const { list, uid, done } = (req.body || {}) as { list?: unknown; uid?: unknown; done?: unknown };
-    if (!ha || !lists.some(l => l.id === list) || typeof uid !== 'string' || uid.length > 300)
+    if (!ha || !allowed(list) || typeof uid !== 'string' || uid.length > 300)
       return res.status(404).json({ error: 'That list isn’t on the board' });
     try {
       await ha.setTodo(String(list), uid, !!done);
@@ -103,7 +121,7 @@ export function setup({
   app.post('/api/chores/ha-add', async (req, res) => {
     const { list, item } = (req.body || {}) as { list?: unknown; item?: unknown };
     const text = typeof item === 'string' ? item.trim().slice(0, 200) : '';
-    if (!ha || !lists.some(l => l.id === list)) return res.status(404).json({ error: 'That list isn’t on the board' });
+    if (!ha || !allowed(list)) return res.status(404).json({ error: 'That list isn’t on the board' });
     if (!text) return res.status(400).json({ error: 'What should be added?' });
     try {
       await ha.addTodo(String(list), text);

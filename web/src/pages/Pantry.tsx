@@ -61,9 +61,9 @@ const age = (date: string, today: string) => Math.round((Date.parse(today) - Dat
 // ------------------- //
 export function Pantry({ who }: { who: Who | null }) {
   const live = useLive<View>('api/pantry', ['pantry']);
-  const haLive = useLive<HaTodoView & { shoppingList?: string }>('api/chores/ha', ['chores']);
+  const haLive = useLive<HaTodoView & { shoppingList?: string; shopping?: HaTodoView['lists'][number] }>('api/chores/ha', ['chores']);
   const shopId = haLive.data?.shoppingList || '';
-  const shopList = shopId ? haLive.data?.lists.find(l => l.id === shopId) : undefined;
+  const shopList = haLive.data?.shopping || (shopId ? haLive.data?.lists.find(l => l.id === shopId) : undefined);
   const [newShop, setNewShop] = useState('');
   const [shopErr, setShopErr] = useState('');
   const [hidePantry, setHidePantry] = useState(false);
