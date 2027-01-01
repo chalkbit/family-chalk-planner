@@ -33,5 +33,9 @@ export const SKIPPED: { route: string; why: string }[] = [
   {
     route: 'POST /api/meals/calendar-add',
     why: 'the demo uses the built-in local meal plan'
+  },
+  {
+    route: 'POST /api/meals/calendar-delete',
+    why: 'the demo uses the built-in local meal plan'
   }
 ];

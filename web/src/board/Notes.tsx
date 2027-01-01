@@ -253,7 +253,7 @@ function LunchReminder() {
 // ------------- //
 // Each page the right-hand column can show.                                 //
 export function MealsPage() {
-  const m = useLive<Meals>('api/meals', ['meals']);
+  const m = useLive<Meals>('api/meals?upcoming=1', ['meals']);
   const names = useSectionNames();
   const scrolls = useScrolling();
   const items = scrolls ? m.data?.items || [] : (m.data?.items || []).slice(0, 20);
@@ -330,7 +330,12 @@ export function MealsPage() {
               </b>
             )}
             {g.meals.length === 1 ? (
-              <span className={g.meals[0].done ? 'done' : ''} style={{ textDecoration: g.meals[0].done ? 'line-through' : undefined }}>
+              <span
+                className={g.meals[0].done && g.meals[0].source !== 'calendar' ? 'done' : ''}
+                style={{
+                  textDecoration: g.meals[0].done && g.meals[0].source !== 'calendar' ? 'line-through' : undefined
+                }}
+              >
                 {g.meals[0].slot && labelStyle !== 'none' && (
                   <span className="mslot" style={{ opacity: 0.78 }}>
                     {slotTag(g.meals[0].slot)}
@@ -344,8 +349,8 @@ export function MealsPage() {
                   key={it.id}
                   style={{
                     paddingLeft: 10,
-                    opacity: it.done ? 0.5 : 1,
-                    textDecoration: it.done ? 'line-through' : undefined
+                    opacity: it.done && it.source !== 'calendar' ? 0.5 : 1,
+                    textDecoration: it.done && it.source !== 'calendar' ? 'line-through' : undefined
                   }}
                 >
                   {it.slot && labelStyle !== 'none' && (

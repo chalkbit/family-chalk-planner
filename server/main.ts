@@ -549,6 +549,15 @@ meals.setup({
     }
     return calendar.addEvent(ev);
   },
+  deleteEvent: async (uid, rid, calName) => {
+    if (ha && cfg.calendar.provider === 'homeassistant') {
+      const id = await resolveHaCalendarId(calName);
+      if (!id) throw new Error(`Couldn’t find calendar “${calName}” in Home Assistant`);
+      await ha.deleteEvent(id, uid, rid);
+      return;
+    }
+    throw new Error('Deleting calendar meals is currently supported for Home Assistant calendars');
+  },
   calendarName: () => boardSettings.get('MEALS_CALENDAR') || cfg.mealsCalendar || '',
   mealSlots: () => meals.parseMealSlots(boardSettings.get('MEAL_SLOTS') || cfg.mealSlots),
   labelStyle: () => {

@@ -41,6 +41,9 @@ export interface Meal {
   day: MealDay;
   done: boolean;
   slot?: MealSlot;
+  date?: string; // YYYY-MM-DD (calendar mode)
+  uid?: string; // calendar event uid for deletion
+  rid?: string | null; // recurrence_id if recurring
   url?: string; // optional recipe link (never fetched by the server)
   notes?: string;
   source?: 'local' | 'calendar';
@@ -52,6 +55,8 @@ export interface Meals {
   slots?: MealSlot[];
   labelStyle?: MealLabelStyle;
   calendarName?: string;
+  weekStart?: string;
+  weekEnd?: string;
 }
 
 // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //

@@ -147,6 +147,7 @@ export function setup({
   today,
   getEvents,
   addEvent,
+  deleteEvent,
   calendarName,
   mealSlots,
   labelStyle
@@ -158,6 +159,7 @@ export function setup({
   today?: () => string;
   getEvents?: (ym: string) => Promise<BoardEvent[]>;
   addEvent?: (ev: { title: string; date: string; allDay: boolean; time: string; minutes: number }, calName: string) => Promise<unknown>;
+  deleteEvent?: (uid: string, rid: string | null, calName: string) => Promise<unknown>;
   calendarName?: () => string;
   mealSlots?: () => MealSlot[];
   labelStyle?: () => MealLabelStyle;
@@ -203,10 +205,24 @@ export function setup({
     slots: slotsOf(),
     labelStyle: styleOf()
   });
-  const calendarList = async (calName: string): Promise<Meals> => {
+  const calendarList = async (calName: string, opts?: { week?: string; upcoming?: boolean }): Promise<Meals> => {
     const slots = slotsOf();
     if (!getEvents || !today) return { ...list(), mode: 'calendar', calendarName: calName, slots };
-    const { start, end, months } = weekBounds(today());
+    const nowDay = today();
+    let start: string;
+    let end: string;
+    let months: string[];
+    if (opts?.upcoming) {
+      start = nowDay;
+      end = addDays(nowDay, 6);
+      months = [...new Set([start.slice(0, 7), end.slice(0, 7)])];
+    } else {
+      const base = opts?.week && /^\d{4}-\d{2}-\d{2}$/.test(opts.week) ? opts.week : nowDay;
+      const wb = weekBounds(base);
+      start = wb.start;
+      end = wb.end;
+      months = wb.months;
+    }
     const fetched = (await Promise.all(months.map(ym => getEvents(ym)))).flat();
     const want = calName.trim().toLowerCase();
     const done = doneMap();
@@ -225,23 +241,35 @@ export function setup({
           id: dateKey,
           t: ev.title.slice(0, 80),
           day: dayOfDate(ev.start),
+          date: ev.start,
+          uid: ev.ref?.etag || ev.ref?.href || undefined,
+          rid: ev.ref?.rid || null,
           done: !!done[dateKey],
           slot: slotFromTime(ev.hm, slots),
           ...(url ? { url } : {}),
           ...(desc ? { notes: desc.slice(0, 500) } : {}),
           source: 'calendar' as const
-        };
+        } as Meal;
       })
       .sort((a, b) => {
-        const da = DAY_BY_DOW.indexOf(a.day);
-        const db2 = DAY_BY_DOW.indexOf(b.day);
-        if (da !== db2) return da - db2;
+        const ad = (a as Meal & { date?: string }).date || '';
+        const bd = (b as Meal & { date?: string }).date || '';
+        if (ad !== bd) return ad.localeCompare(bd);
         const sa = slotRank(a.slot);
         const sb = slotRank(b.slot);
         if (sa !== sb) return sa - sb;
         return a.t.localeCompare(b.t);
       });
-    return { items, updated, mode: 'calendar', slots, labelStyle: styleOf(), calendarName: calName };
+    return {
+      items,
+      updated,
+      mode: 'calendar',
+      slots,
+      labelStyle: styleOf(),
+      calendarName: calName,
+      weekStart: start,
+      weekEnd: end
+    } as Meals;
   };
   const changed = () => {
     updated = Date.now();
@@ -250,11 +278,13 @@ export function setup({
     return meals;
   };
 
-  app.get('/api/meals', async (_req, res) => {
+  app.get('/api/meals', async (req, res) => {
     const calName = (calendarName?.() || '').trim();
     if (calName && getEvents && today) {
       try {
-        return res.json(await calendarList(calName));
+        const upcoming = req.query.upcoming === '1';
+        const week = typeof req.query.week === 'string' ? req.query.week : undefined;
+        return res.json(await calendarList(calName, { upcoming, week }));
       } catch (e) {
         return res.status(502).json({ error: 'Calendar didn’t answer: ' + (e as Error).message });
       }
@@ -269,15 +299,22 @@ export function setup({
     const calName = (calendarName?.() || '').trim();
     if (!calName || !addEvent || !today) return res.status(400).json({ error: 'No meals calendar configured' });
     const raw = (req.body || {}).meal || req.body || {};
+    const week = typeof (req.body || {}).week === 'string' ? String((req.body || {}).week) : undefined;
     const title = String(raw.t || '').trim().slice(0, 80);
     if (!title) return res.status(400).json({ error: 'What’s the meal?' });
     const slots = slotsOf();
     const rawSlot = String(raw.slot || '').toLowerCase() as MealSlot;
     const slot: MealSlot = slots.includes(rawSlot) ? rawSlot : slots[slots.length - 1];
     const day = String(raw.day || '').toLowerCase() as MealDay;
-    const { start } = weekBounds(today());
+    const base = week && /^\d{4}-\d{2}-\d{2}$/.test(week) ? week : today();
+    const { start } = weekBounds(base);
     const idx = DAY_BY_DOW.indexOf(day);
-    const date = idx >= 0 ? addDays(start, idx) : today();
+    const date =
+      typeof raw.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.date)
+        ? raw.date
+        : idx >= 0
+          ? addDays(start, idx)
+          : base;
     try {
       await addEvent(
         { title, date, allDay: false, time: MEAL_SLOT_TIMES[slot], minutes: 60 },
@@ -287,8 +324,28 @@ export function setup({
       return res.status(502).json({ error: 'Calendar didn’t take it: ' + (e as Error).message });
     }
     updated = Date.now();
-    const meals = await calendarList(calName);
-    broadcast('meals', meals);
+    const meals = await calendarList(calName, { week: start });
+    broadcast('meals', { ...meals, at: updated });
+    res.json(meals);
+  });
+
+  // ------------------------------------------ //
+  // | Removing a meal from the meal calendar | //
+  // ------------------------------------------ //
+  app.post('/api/meals/calendar-delete', async (req, res) => {
+    const calName = (calendarName?.() || '').trim();
+    if (!calName || !deleteEvent || !today) return res.status(400).json({ error: 'No meals calendar configured' });
+    const { uid, rid, week } = (req.body || {}) as { uid?: unknown; rid?: unknown; week?: unknown };
+    if (typeof uid !== 'string' || !uid) return res.status(400).json({ error: 'Missing event id' });
+    try {
+      await deleteEvent(uid, typeof rid === 'string' ? rid : null, calName);
+    } catch (e) {
+      return res.status(502).json({ error: 'Calendar didn’t delete it: ' + (e as Error).message });
+    }
+    updated = Date.now();
+    const w = typeof week === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(week) ? week : undefined;
+    const meals = await calendarList(calName, { week: w });
+    broadcast('meals', { ...meals, at: updated });
     res.json(meals);
   });
 

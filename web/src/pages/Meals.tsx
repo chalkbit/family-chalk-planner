@@ -44,14 +44,32 @@ import './lists.css';
 // ------------------ //
 // | The meals page | //
 // ------------------ //
+const shiftIso = (iso: string, delta: number) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + delta));
+  return dt.toISOString().slice(0, 10);
+};
+const fmtShort = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC'
+  });
+};
+
 export function Meals({ who }: { who: Who | null }) {
-  const live = useLive<MealsData>('api/meals', ['meals']);
+  const [weekParam, setWeekParam] = useState<string>('');
+  const liveUrl = weekParam ? `api/meals?week=${encodeURIComponent(weekParam)}` : 'api/meals';
+  const live = useLive<MealsData>(liveUrl, ['meals']);
   const today = useToday().data;
   const [edit, setEdit] = useState<Partial<Meal> | null>(null);
   const [err, setErr] = useState('');
   const can = (who?.rank || 0) >= RANK.family;
   const items = live.data?.items || [];
   const isCal = live.data?.mode === 'calendar';
+  const weekStart = live.data?.weekStart || '';
+  const weekEnd = live.data?.weekEnd || '';
   const slots = live.data?.slots || ['dinner'];
   const labelStyle = live.data?.labelStyle || 'text';
   const SLOT_ICONS: Record<string, string> = {
@@ -82,7 +100,8 @@ export function Meals({ who }: { who: Who | null }) {
     setErr('');
     try {
       const endpoint = isCal && !m.id ? 'api/meals/calendar-add' : 'api/meals/item';
-      live.set(await post<MealsData>(endpoint, { meal: m }));
+      const payload = isCal && !m.id ? { meal: m, week: weekStart || weekParam || undefined } : { meal: m };
+      live.set(await post<MealsData>(endpoint, payload));
       setEdit(null);
     } catch (e) {
       setErr((e as Error).message);
@@ -100,9 +119,24 @@ export function Meals({ who }: { who: Who | null }) {
       setErr((e as Error).message);
     }
   }
-  async function remove(id: string) {
-    live.set(await post<MealsData>('api/meals/item/delete', { id }));
-    setEdit(null);
+  async function remove(m: Partial<Meal>) {
+    setErr('');
+    try {
+      if (isCal || m.source === 'calendar') {
+        live.set(
+          await post<MealsData>('api/meals/calendar-delete', {
+            uid: m.uid,
+            rid: m.rid ?? null,
+            week: weekStart || weekParam || undefined
+          })
+        );
+      } else if (m.id) {
+        live.set(await post<MealsData>('api/meals/item/delete', { id: m.id }));
+      }
+      setEdit(null);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
   }
 
   return (
@@ -130,6 +164,22 @@ export function Meals({ who }: { who: Who | null }) {
       }
     >
       <div className="err">{!edit && err}</div>
+      {isCal && weekStart && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+          <Btn kind="round" aria-label="Previous week" onClick={() => setWeekParam(shiftIso(weekStart, -7))}>
+            ‹
+          </Btn>
+          <span style={{ fontWeight: 600, minWidth: 140, textAlign: 'center' }}>
+            {fmtShort(weekStart)} – {weekEnd ? fmtShort(weekEnd) : ''}
+          </span>
+          <Btn kind="round" aria-label="Next week" onClick={() => setWeekParam(shiftIso(weekStart, 7))}>
+            ›
+          </Btn>
+          {weekParam && (
+            <Btn onClick={() => setWeekParam('')}>This week</Btn>
+          )}
+        </div>
+      )}
       {live.data && !items.length && (
         <div className="empty">
           {isCal
@@ -150,21 +200,30 @@ export function Meals({ who }: { who: Who | null }) {
               </h3>
               {list.map(m => (
                 <div className="lrow" key={m.id}>
-                  <button
-                    type="button"
-                    className={'check' + (m.done ? ' done' : '')}
-                    aria-pressed={m.done}
-                    disabled={!can}
-                    onClick={() => toggleCheck(m)}
-                  >
-                    <span className="box" aria-hidden="true">
-                      {m.done ? '✓' : ''}
-                    </span>
-                    <span className="t">
-                      {renderSlotLabel(m.slot)}
-                      {m.t}
-                    </span>
-                  </button>
+                  {isCal ? (
+                    <div className="check" style={{ cursor: 'default' }}>
+                      <span className="t">
+                        {renderSlotLabel(m.slot)}
+                        {m.t}
+                      </span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className={'check' + (m.done ? ' done' : '')}
+                      aria-pressed={m.done}
+                      disabled={!can}
+                      onClick={() => toggleCheck(m)}
+                    >
+                      <span className="box" aria-hidden="true">
+                        {m.done ? '✓' : ''}
+                      </span>
+                      <span className="t">
+                        {renderSlotLabel(m.slot)}
+                        {m.t}
+                      </span>
+                    </button>
+                  )}
                   {m.url && (
                     <a
                       href={m.url}
@@ -177,7 +236,7 @@ export function Meals({ who }: { who: Who | null }) {
                       ↗
                     </a>
                   )}
-                  {can && !isCal && (
+                  {can && (
                     <Btn kind="round" aria-label={`Change ${m.t}`} onClick={() => setEdit(m)}>
                       ✎
                     </Btn>
@@ -208,7 +267,7 @@ export function Meals({ who }: { who: Who | null }) {
             setErr('');
           }}
           onSave={save}
-          onDelete={edit.id && !isCal ? () => remove(edit.id!) : undefined}
+          onDelete={edit.id ? () => remove(edit) : undefined}
         />
       )}
     </Page>
@@ -287,9 +346,11 @@ function MealSheet({
             </Btn>
           )}
           <Btn onClick={onClose}>Cancel</Btn>
-          <Btn kind="go" type="submit">
-            Save
-          </Btn>
+          {!(meal.source === 'calendar' && meal.id) && (
+            <Btn kind="go" type="submit">
+              Save
+            </Btn>
+          )}
         </div>
       </form>
     </Sheet>
