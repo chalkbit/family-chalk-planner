@@ -84,6 +84,7 @@
 
 import type { Express } from 'express';
 import { addDays, isDate } from './dates.ts';
+import type { BoardEvent } from './calendar/ical.ts';
 import { cleanNames, SECTIONS } from '../shared/spaces.ts';
 import type { SectionNames } from '../shared/spaces.ts';
 
@@ -195,6 +196,8 @@ export interface ExtrasDeps {
   weather: { lat: number | null; lon: number | null; unit: 'fahrenheit' | 'celsius'; timeZone: string; base: string };
   trashDay: number | null; // the starting value, until it's set in ⚙️
   weatherEvery?: number; // how often a forecast that's due is fetched (ms; the tests' is short)
+  getEvents?: (ym: string) => Promise<BoardEvent[]>;
+  trashCalendar?: () => string;
 }
 
 // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
@@ -209,7 +212,9 @@ export function setup({
   today,
   weather: w,
   trashDay,
-  weatherEvery = 60_000
+  weatherEvery = 60_000,
+  getEvents,
+  trashCalendar
 }: ExtrasDeps) {
   let weatherCache: unknown = null;
   let weatherAt = 0;
@@ -423,15 +428,76 @@ export function setup({
     return next;
   }
 
+  // calendar-backed trash & recycling pickup (respects holiday delays)
+  async function trashFromCalendar(calName: string) {
+    if (!getEvents) return trash();
+    const from = today();
+    const end = addDays(from, 21);
+    const months = [...new Set([from.slice(0, 7), end.slice(0, 7)])];
+    const want = calName.trim().toLowerCase();
+    const events = (await Promise.all(months.map(ym => getEvents(ym)))).flat();
+    const matching = events
+      .filter(ev => {
+        if (ev.start < from || ev.start > end) return false;
+        if (want === 'main') return !ev.cal;
+        return (ev.cal || '').trim().toLowerCase() === want;
+      })
+      .sort((a, b) => a.start.localeCompare(b.start));
+    const daysUntil = (ds: string) => {
+      for (let i = 0; i <= 21; i++) if (addDays(from, i) === ds) return i;
+      return 0;
+    };
+    const isTrash = (t: string) => /\b(trash|garbage|waste|rubbish|bin)\b/i.test(t);
+    const isRecycle = (t: string) => /recycl/i.test(t);
+    const tEv = matching.find(e => isTrash(e.title));
+    const rEv = matching.find(e => isRecycle(e.title));
+    const cfg = trashCfg();
+    const when = (i: number, ds: string) => (i === 0 ? 'today' : i === 1 ? 'tomorrow' : `${DOW[weekday(ds)]} · in ${i} days`);
+    const label = (i: number, ds: string, bins: string) =>
+      i === 0 ? 'Pickup today' : i === 1 ? `Tomorrow - ${bins} out tonight` : when(i, ds);
+    if (tEv && rEv && tEv.start === rEv.start) {
+      const i = daysUntil(tEv.start);
+      return { title: 'Trash & recycling', days: i, label: label(i, tEv.start, 'cans'), sub: null, cfg };
+    }
+    if (tEv && rEv) {
+      const ti = daysUntil(tEv.start);
+      const ri = daysUntil(rEv.start);
+      return { title: 'Trash', days: ti, label: label(ti, tEv.start, 'cans'), sub: `♻️ Recycling ${when(ri, rEv.start)}`, cfg };
+    }
+    if (tEv) {
+      const i = daysUntil(tEv.start);
+      return { title: 'Trash', days: i, label: label(i, tEv.start, 'cans'), sub: null, cfg };
+    }
+    if (rEv) {
+      const i = daysUntil(rEv.start);
+      return { title: 'Recycling', days: i, label: label(i, rEv.start, 'bin'), sub: null, cfg };
+    }
+    if (matching.length) {
+      const ev = matching[0];
+      const i = daysUntil(ev.start);
+      return { title: ev.title.slice(0, 40), days: i, label: label(i, ev.start, 'cans'), sub: null, cfg };
+    }
+    return null;
+  }
+
   // ---------------------- //
   // | Everything at once | //
   // ---------------------- //
   app.get('/api/extras', async (_req, res) => {
     const wx = await forecast(); // (the board still works without weather)
     const cfg = trashCfg();
+    const calName = (trashCalendar?.() || '').trim();
+    let trashInfo = trash();
+    if (calName && getEvents) {
+      try {
+        trashInfo = await trashFromCalendar(calName);
+      } catch {
+        // fall back to fixed schedule if the calendar is unreachable
+      }
+    }
     res.json({
       weather: wx,
-      trash: trash(),
+      trash: trashInfo,
       trashDay: cfg.day,
       bins: cfg,
       notes: notesCfg(),

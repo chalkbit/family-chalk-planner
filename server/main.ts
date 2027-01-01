@@ -358,7 +358,9 @@ extras.setup({
   trashDay: cfg.trashDay,
   kvGet,
   kvSet,
-  weather: { lat: cfg.lat, lon: cfg.lon, unit: cfg.tempUnit, timeZone: cfg.timeZone, base: cfg.weatherUrl }
+  weather: { lat: cfg.lat, lon: cfg.lon, unit: cfg.tempUnit, timeZone: cfg.timeZone, base: cfg.weatherUrl },
+  getEvents: ym => calendar.eventsForMonth(ym),
+  trashCalendar: () => boardSettings.get('TRASH_CALENDAR') || cfg.trashCalendar || ''
 });
 
 // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //

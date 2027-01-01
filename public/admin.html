@@ -356,6 +356,11 @@ button:disabled{opacity:.5;cursor:default}
         <select id="bfShopList" data-k="HA_SHOPPING_LIST">
           <option value="">None</option>
         </select>
+        <label for="bfTrashCal" style="margin-top:10px">Trash &amp; recycling calendar (optional — respects holiday delays)</label>
+        <select id="bfTrashCal" data-k="TRASH_CALENDAR">
+          <option value="">Built-in fixed schedule</option>
+          <option value="main">Primary calendar (main)</option>
+        </select>
         <div class="actions" style="margin-top:8px"><button type="button" id="bfMealsRefresh">Refresh calendar &amp; list choices</button></div>
         <div class="err" id="bfMealsErr"></div>
       </div>
@@ -798,6 +803,25 @@ button:disabled{opacity:.5;cursor:default}
       });
       if (curCal && !seenCal[curCal]) calSel.appendChild(new Option(curCal + ' (saved)', curCal));
       calSel.value = curCal;
+    }
+    var trashSel = $('bfTrashCal');
+    if (trashSel) {
+      var curTrash = trashSel.value;
+      var tcals = (haAvail || []).slice();
+      jsonVal('bfHaVal').forEach(function (c) {
+        if (!tcals.some(function (a) { return a.name === c.name; })) tcals.push({ id: c.id, name: c.name });
+      });
+      trashSel.innerHTML = '';
+      trashSel.appendChild(new Option('Built-in fixed schedule', ''));
+      trashSel.appendChild(new Option('Primary calendar (main)', 'main'));
+      var seenTrash = { '': true, 'main': true };
+      tcals.forEach(function (c) {
+        if (!c.name || seenTrash[c.name]) return;
+        seenTrash[c.name] = true;
+        trashSel.appendChild(new Option(c.name, c.name));
+      });
+      if (curTrash && !seenTrash[curTrash]) trashSel.appendChild(new Option(curTrash + ' (saved)', curTrash));
+      trashSel.value = curTrash;
     }
     var shopSel = $('bfShopList');
     if (shopSel) {
