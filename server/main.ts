@@ -550,7 +550,11 @@ meals.setup({
     return calendar.addEvent(ev);
   },
   calendarName: () => boardSettings.get('MEALS_CALENDAR') || cfg.mealsCalendar || '',
-  mealSlots: () => meals.parseMealSlots(boardSettings.get('MEAL_SLOTS') || cfg.mealSlots)
+  mealSlots: () => meals.parseMealSlots(boardSettings.get('MEAL_SLOTS') || cfg.mealSlots),
+  labelStyle: () => {
+    const s = (boardSettings.get('MEAL_LABEL_STYLE') || cfg.mealLabelStyle || 'text').trim().toLowerCase();
+    return s === 'icon' || s === 'none' ? s : 'text';
+  }
 });
 // school lunch: its pictures kept with the uploads, so they ride along with the backups
 lunch.setup({

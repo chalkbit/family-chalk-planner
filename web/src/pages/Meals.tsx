@@ -53,7 +53,28 @@ export function Meals({ who }: { who: Who | null }) {
   const items = live.data?.items || [];
   const isCal = live.data?.mode === 'calendar';
   const slots = live.data?.slots || ['dinner'];
-  const multiSlot = slots.length > 1;
+  const labelStyle = live.data?.labelStyle || 'text';
+  const SLOT_ICONS: Record<string, string> = {
+    breakfast: '🍳',
+    brunch: '🥞',
+    lunch: '🥪',
+    dinner: '🍽️'
+  };
+  const renderSlotLabel = (slot?: Meal['slot']) => {
+    if (!slot || labelStyle === 'none') return null;
+    if (labelStyle === 'icon') {
+      return (
+        <span aria-label={slot} title={slot} style={{ marginRight: 6 }}>
+          {SLOT_ICONS[slot] || '🍽️'}
+        </span>
+      );
+    }
+    return (
+      <small style={{ opacity: 0.7, marginRight: 6, textTransform: 'capitalize' }}>
+        {slot}
+      </small>
+    );
+  };
   const todayKey = today ? DAY_KEYS[dowOf(today.today)] : '';
   const days: MealDay[] = [...weekOrder(today?.weekStart || 0).map(i => DAY_KEYS[i]), ''];
 
@@ -140,11 +161,7 @@ export function Meals({ who }: { who: Who | null }) {
                       {m.done ? '✓' : ''}
                     </span>
                     <span className="t">
-                      {multiSlot && m.slot ? (
-                        <small style={{ opacity: 0.7, marginRight: 6, textTransform: 'capitalize' }}>
-                          {m.slot}
-                        </small>
-                      ) : null}
+                      {renderSlotLabel(m.slot)}
                       {m.t}
                     </span>
                   </button>
@@ -167,7 +184,7 @@ export function Meals({ who }: { who: Who | null }) {
                   )}
                 </div>
               ))}
-              {can && live.data && !list.length && day !== '' && (
+              {can && live.data && day !== '' && (
                 <button
                   type="button"
                   className="add"

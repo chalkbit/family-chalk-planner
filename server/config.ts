@@ -97,6 +97,9 @@ export function readConfig(env: NodeJS.ProcessEnv, appDir: string, dataDir: stri
     mealsCalendar: (env.MEALS_CALENDAR || '').trim(),
     trashCalendar: (env.TRASH_CALENDAR || '').trim(),
     mealSlots: (env.MEAL_SLOTS || 'dinner').trim(),
+    mealLabelStyle: (['text', 'icon', 'none'].includes(env.MEAL_LABEL_STYLE || '')
+      ? env.MEAL_LABEL_STYLE
+      : 'text') as 'text' | 'icon' | 'none',
     haAlerts: jsonList<{ entity: string; state: string; text: string }>(env.HA_ALERTS), // the app: alerts on the board
     bind: env.BIND || '0.0.0.0',
     backupDir: env.BACKUP_DIR || path.join(dataDir, 'backup'), // snapshots, the key, and uploads (media/)

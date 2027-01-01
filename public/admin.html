@@ -351,6 +351,14 @@ button:disabled{opacity:.5;cursor:default}
             <label for="bfMealSlots">Meal slots</label>
             <input id="bfMealSlots" data-k="MEAL_SLOTS" autocomplete="off" spellcheck="false" placeholder="dinner (or breakfast,brunch,lunch,dinner)">
           </div>
+          <div>
+            <label for="bfMealStyle">Meal label style</label>
+            <select id="bfMealStyle" data-k="MEAL_LABEL_STYLE">
+              <option value="text">Text (Breakfast, Lunch, Dinner)</option>
+              <option value="icon">Icon (🍳, 🥪, 🍽️)</option>
+              <option value="none">None</option>
+            </select>
+          </div>
         </div>
         <label for="bfShopList">Shopping list (Home Assistant to-do)</label>
         <select id="bfShopList" data-k="HA_SHOPPING_LIST">

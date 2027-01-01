@@ -42,7 +42,7 @@
 import crypto from 'node:crypto';
 import type { Express } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
-import type { Meal, MealDay, MealSlot, Meals } from '../shared/lists.ts';
+import type { Meal, MealDay, MealLabelStyle, MealSlot, Meals } from '../shared/lists.ts';
 import type { BoardEvent } from './calendar/ical.ts';
 import { addDays } from './dates.ts';
 
@@ -148,7 +148,8 @@ export function setup({
   getEvents,
   addEvent,
   calendarName,
-  mealSlots
+  mealSlots,
+  labelStyle
 }: {
   app: Express;
   db: DatabaseSync;
@@ -159,6 +160,7 @@ export function setup({
   addEvent?: (ev: { title: string; date: string; allDay: boolean; time: string; minutes: number }, calName: string) => Promise<unknown>;
   calendarName?: () => string;
   mealSlots?: () => MealSlot[];
+  labelStyle?: () => MealLabelStyle;
 }) {
   const q = {
     all: db.prepare('SELECT id, title, day, done FROM meals ORDER BY sort, rowid'),
@@ -171,6 +173,14 @@ export function setup({
   };
   let updated = Date.now();
   const slotsOf = (): MealSlot[] => (mealSlots ? mealSlots() : [...DEFAULT_MEAL_SLOTS]);
+  const styleOf = (): MealLabelStyle => {
+    const s = labelStyle?.();
+    return s === 'icon' || s === 'none' ? s : 'text';
+  };
+  const slotRank = (s?: MealSlot) => {
+    const idx = s ? VALID_SLOTS.indexOf(s) : VALID_SLOTS.length;
+    return idx >= 0 ? idx : VALID_SLOTS.length;
+  };
   const doneMap = (): Record<string, boolean> => {
     if (!kv) return {};
     try {
@@ -190,7 +200,8 @@ export function setup({
     })),
     updated,
     mode: 'local',
-    slots: slotsOf()
+    slots: slotsOf(),
+    labelStyle: styleOf()
   });
   const calendarList = async (calName: string): Promise<Meals> => {
     const slots = slotsOf();
@@ -220,8 +231,17 @@ export function setup({
           ...(desc ? { notes: desc.slice(0, 500) } : {}),
           source: 'calendar' as const
         };
+      })
+      .sort((a, b) => {
+        const da = DAY_BY_DOW.indexOf(a.day);
+        const db2 = DAY_BY_DOW.indexOf(b.day);
+        if (da !== db2) return da - db2;
+        const sa = slotRank(a.slot);
+        const sb = slotRank(b.slot);
+        if (sa !== sb) return sa - sb;
+        return a.t.localeCompare(b.t);
       });
-    return { items, updated, mode: 'calendar', slots, calendarName: calName };
+    return { items, updated, mode: 'calendar', slots, labelStyle: styleOf(), calendarName: calName };
   };
   const changed = () => {
     updated = Date.now();

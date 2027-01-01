@@ -306,6 +306,12 @@ export function MealsPage() {
       document.fonts?.removeEventListener('loadingdone', later);
     };
   }, [items.map(it => it.id + (it.done ? '1' : '') + it.t + (it.day || '')).join('|'), scrolls]);
+  const labelStyle = m.data?.labelStyle || 'text';
+  const slotIcons: Record<string, string> = { breakfast: '🍳', brunch: '🥞', lunch: '🥪', dinner: '🍽️' };
+  const slotTag = (s?: string) => {
+    if (!s || labelStyle === 'none') return '';
+    return labelStyle === 'icon' ? `${slotIcons[s] || '🍽️'} ` : `${s.slice(0, 1).toUpperCase() + s.slice(1)}: `;
+  };
   return (
     <div className="npage meals" ref={box}>
       <SectionHeading k="meals" names={names} />
@@ -313,6 +319,11 @@ export function MealsPage() {
         {items.map(it => (
           <li key={it.id} className={it.done ? 'done' : ''}>
             {it.day && <b className="mday">{it.day.slice(0, 1).toUpperCase() + it.day.slice(1)} </b>}
+            {it.slot && labelStyle !== 'none' && (
+              <span className="mslot" style={{ opacity: 0.78 }}>
+                {slotTag(it.slot)}
+              </span>
+            )}
             {it.t}
           </li>
         ))}

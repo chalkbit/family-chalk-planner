@@ -34,6 +34,7 @@
 // Meal plan: each meal on a day of the week, or on none ('')                //
 export type MealDay = '' | 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
 export type MealSlot = 'breakfast' | 'brunch' | 'lunch' | 'dinner';
+export type MealLabelStyle = 'text' | 'icon' | 'none';
 export interface Meal {
   id: string;
   t: string; // what's for dinner (or the slot's meal)
@@ -49,6 +50,7 @@ export interface Meals {
   updated?: number;
   mode?: 'local' | 'calendar';
   slots?: MealSlot[];
+  labelStyle?: MealLabelStyle;
   calendarName?: string;
 }
 

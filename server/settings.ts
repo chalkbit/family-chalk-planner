@@ -155,6 +155,8 @@ export const FIELDS: Record<string, Field> = {
   TRASH_CALENDAR: { type: 'text', max: 200 },
   // comma-separated meal slots in order: breakfast, brunch, lunch, dinner (default: dinner)
   MEAL_SLOTS: { type: 'text', max: 60 },
+  // how meal slot labels display: text | icon | none (default: text)
+  MEAL_LABEL_STYLE: { type: 'text', max: 20 },
   // the Home Assistant app: alerts on the board while an entity is in a state: [{ entity, state, text }]
   HA_ALERTS: {
     type: 'json',
