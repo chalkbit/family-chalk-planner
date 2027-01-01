@@ -109,6 +109,21 @@ export function Pantry({ who }: { who: Who | null }) {
       setShopErr((err as Error).message);
     }
   }
+  async function moveToPantry(uid: string, title: string) {
+    if (!shopId) return;
+    setShopErr('');
+    try {
+      await run(post('api/pantry/item', { item: { name: title, loc: 'pantry', qty: '', date: today, notes: '' } }));
+      haLive.set(
+        await post<HaTodoView & { shoppingList?: string; shopping?: HaTodoView['lists'][number] }>(
+          'api/chores/ha-check',
+          { list: shopId, uid, done: true }
+        )
+      );
+    } catch (err) {
+      setShopErr((err as Error).message);
+    }
+  }
   return (
     <Page
       id="pantry"
@@ -231,6 +246,16 @@ export function Pantry({ who }: { who: Who | null }) {
                       </span>
                       <span className="t">{i.title}</span>
                     </button>
+                    {can && !i.done && (
+                      <Btn
+                        kind="round"
+                        aria-label={`Move ${i.title} to Pantry`}
+                        title="Add to Pantry & check off"
+                        onClick={() => moveToPantry(i.uid, i.title)}
+                      >
+                        ←
+                      </Btn>
+                    )}
                   </div>
                 ))}
               </section>
