@@ -359,7 +359,7 @@ extras.setup({
   kvGet,
   kvSet,
   weather: { lat: cfg.lat, lon: cfg.lon, unit: cfg.tempUnit, timeZone: cfg.timeZone, base: cfg.weatherUrl },
-  getEvents: ym => calendar.eventsForMonth(ym),
+  getEvents: ym => eventsForCalendar(boardSettings.get('TRASH_CALENDAR') || cfg.trashCalendar || '', ym),
   trashCalendar: () => boardSettings.get('TRASH_CALENDAR') || cfg.trashCalendar || ''
 });
 
@@ -467,20 +467,87 @@ kids.setup({
   today: clock.today
 });
 theme.setup({ app, kv, broadcast });
+// Helper: resolve any HA calendar name (or 'main') to its entity_id — even if
+// it isn't checked in HA_CALENDARS to show on the main wall calendar.
+async function resolveHaCalendarId(calName: string): Promise<string | null> {
+  if (!ha) return null;
+  const want = calName.trim().toLowerCase();
+  if (!want) return null;
+  if (want === 'main') {
+    const main = cfg.calendar.haCalendars.find(c => c.main) || cfg.calendar.haCalendars[0];
+    return main?.id || null;
+  }
+  const inCfg = cfg.calendar.haCalendars.find(c => c.name.trim().toLowerCase() === want || c.id.toLowerCase() === want);
+  if (inCfg) return inCfg.id;
+  const all = await ha.calendars();
+  const found = all.find(c => c.name.trim().toLowerCase() === want || c.id.toLowerCase() === want);
+  return found?.id || null;
+}
+
+async function eventsForCalendar(calName: string, ym: string) {
+  if (ha && cfg.calendar.provider === 'homeassistant' && calName.trim()) {
+    const id = await resolveHaCalendarId(calName);
+    if (id) {
+      const [y, m] = ym.split('-').map(Number);
+      const start = new Date(Date.UTC(y, m - 1, 1));
+      const end = new Date(Date.UTC(y, m, 2));
+      const raw = await ha.events(id, start, end);
+      return raw.map(ev => {
+        const dt = ev.start.dateTime;
+        const startDay = (ev.start.date || (dt ? dt.slice(0, 10) : '')).slice(0, 10);
+        const endDay = (ev.end.date || (ev.end.dateTime ? ev.end.dateTime.slice(0, 10) : startDay)).slice(0, 10);
+        let hm: string | null = null;
+        if (dt) {
+          const d = new Date(dt);
+          hm = new Intl.DateTimeFormat('en-GB', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+            timeZone: cfg.timeZone
+          }).format(d);
+        }
+        return {
+          title: ev.summary || '(untitled)',
+          allDay: !dt,
+          start: startDay,
+          end: endDay,
+          time: hm,
+          hm,
+          minutes: null,
+          sort: 0,
+          cal: calName,
+          ref: { href: ev.uid || `${id}:${startDay}:${ev.summary}`, etag: ev.uid || null, rid: ev.recurrence_id || null },
+          ...(ev.description ? { description: ev.description } : {})
+        };
+      });
+    }
+  }
+  return calendar.eventsForMonth(ym);
+}
+
 meals.setup({
   app,
   db,
   kv,
   broadcast,
   today: clock.today,
-  getEvents: ym => calendar.eventsForMonth(ym),
+  getEvents: ym => eventsForCalendar(boardSettings.get('MEALS_CALENDAR') || cfg.mealsCalendar || '', ym),
   addEvent: async (ev, calName) => {
-    const want = calName.trim().toLowerCase();
-    const match =
-      want === 'main'
-        ? undefined
-        : cfg.calendar.haCalendars.find(c => c.name.trim().toLowerCase() === want)?.id;
-    return calendar.addEvent(ev, match);
+    if (ha && cfg.calendar.provider === 'homeassistant') {
+      const id = await resolveHaCalendarId(calName);
+      if (!id) throw new Error(`Couldn’t find calendar “${calName}” in Home Assistant`);
+      const [h, m] = ev.time.split(':').map(Number);
+      const endH = h + Math.floor((m + ev.minutes) / 60);
+      const endM = (m + ev.minutes) % 60;
+      const pad = (n: number) => String(n).padStart(2, '0');
+      await ha.createEvent(id, {
+        summary: ev.title,
+        dtstart: `${ev.date}T${pad(h)}:${pad(m)}:00`,
+        dtend: `${ev.date}T${pad(endH)}:${pad(endM)}:00`
+      });
+      return;
+    }
+    return calendar.addEvent(ev);
   },
   calendarName: () => boardSettings.get('MEALS_CALENDAR') || cfg.mealsCalendar || '',
   mealSlots: () => meals.parseMealSlots(boardSettings.get('MEAL_SLOTS') || cfg.mealSlots)
