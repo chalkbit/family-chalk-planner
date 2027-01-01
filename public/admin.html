@@ -368,7 +368,7 @@ button:disabled{opacity:.5;cursor:default}
         <h2>Home Assistant alerts</h2>
         <p class="dim">Words at the top of the Notes column, on every screen, while something in Home Assistant is in a state: the garage door <b>open</b> (“🚗 The garage is open”), the washer <b>off</b> (“🧺 Laundry’s done”), a person <b>home</b> (“🏠 Josh is home”). They go when it changes. Up to 8.</p>
         <div class="list" id="bfAlerts"></div>
-        <div class="actions" style="margin-top:4px"><button id="bfAlertList">List what Home Assistant has</button></div>
+        <div class="actions" style="margin-top:4px"><button type="button" id="bfAlertList">List what Home Assistant has</button><button type="button" id="bfAlertClear" hidden>Clear all alerts</button></div>
         <div class="row" id="bfAlertAdd" hidden>
           <div style="flex:2 1 220px"><label for="bfAlertEnt">What</label><select id="bfAlertEnt"></select></div>
           <div><label for="bfAlertState">When it’s</label><input id="bfAlertState" maxlength="60" placeholder="open"></div>
@@ -862,14 +862,18 @@ button:disabled{opacity:.5;cursor:default}
       var it = el('div', 'item'), line = el('div', 'line');
       var nm = el('div'); nm.style.cssText = 'flex:1 1 160px;min-width:0';
       nm.appendChild(el('b', null, a.text)); nm.appendChild(el('div', 'dim', a.entity + ' is ' + a.state)); nm.lastChild.style.fontSize = '13px';
-      var x = el('button', null, '✕'); x.setAttribute('aria-label', 'Remove ' + a.text);
+      var x = el('button', null, '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + a.text);
       x.addEventListener('click', function () { var all = jsonVal('bfAlertVal'); all.splice(i, 1); setJson('bfAlertVal', all); drawAlerts(); });
       line.appendChild(nm); line.appendChild(x); it.appendChild(line); box.appendChild(it);
     });
+    if ($('bfAlertClear')) $('bfAlertClear').hidden = !jsonVal('bfAlertVal').length;
     $('bfAlertAdd').hidden = $('bfAlertAddBtns').hidden = !alertAvail;
     var sel = $('bfAlertEnt'); sel.innerHTML = '';
     (alertAvail || []).forEach(function (e) { sel.appendChild(new Option(e.name + ' (now: ' + e.state + ')', e.id)); });
   }
+  $('bfAlertClear').addEventListener('click', function () {
+    setJson('bfAlertVal', []); drawAlerts();
+  });
   $('bfAlertList').addEventListener('click', function () {
     $('bfAlertErr').textContent = '';
     busy($('bfAlertList'), api('api/board-settings/ha-alerts')).then(function (r) { alertAvail = r.entities; drawAlerts(); })

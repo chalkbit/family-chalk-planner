@@ -42,20 +42,45 @@ const ago = (ms: number) => {
 
 export function HaAlerts() {
   const alerts = useLive<{ alerts: Alert[] }>('api/haalerts', ['haalerts']).data?.alerts || [];
+  const [dismissed, setDismissed] = useState<Record<string, boolean>>({});
   const [now, setNow] = useState(Date.now());
+  const visible = alerts.filter(a => !dismissed[`${a.entity}:${a.since}`]);
   useEffect(() => {
-    if (!alerts.length) return;
+    if (!visible.length) return;
     const t = setInterval(() => setNow(Date.now()), 60e3);
     return () => clearInterval(t);
-  }, [alerts.length]);
-  if (!alerts.length) return null;
+  }, [visible.length]);
+  if (!visible.length) return null;
   return (
     <ul className="haalerts" id="haAlerts" aria-live="polite">
-      {alerts.map(a => (
-        <li key={a.entity + a.text} className="chalk">
-          <span translate="no">{a.text}</span> <small>· {ago(now - a.since)}</small>
-        </li>
-      ))}
+      {visible.map(a => {
+        const key = `${a.entity}:${a.since}`;
+        return (
+          <li key={a.entity + a.text} className="chalk" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span translate="no" style={{ flex: 1 }}>
+              {a.text}
+            </span>{' '}
+            <small>· {ago(now - a.since)}</small>
+            <button
+              type="button"
+              aria-label={`Dismiss ${a.text}`}
+              title="Dismiss"
+              onClick={() => setDismissed(d => ({ ...d, [key]: true }))}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: 'inherit',
+                opacity: 0.75,
+                cursor: 'pointer',
+                fontSize: 'inherit',
+                padding: '0 4px'
+              }}
+            >
+              ✕
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }
