@@ -61,11 +61,18 @@ export const isDone = (r: Reminder, today: string) =>
 // ---------------------- //
 export function Reminders({ who }: { who: Who | null }) {
   const live = useLive<RemindersView>('api/reminders', ['reminders']);
-  const haLive = useLive<HaTodoView & { remindersList?: string; reminders?: HaTodoView['lists'][number] }>('api/chores/ha', ['chores']);
+  const haLive = useLive<
+    HaTodoView & { remindersList?: string; reminders?: HaTodoView['lists'][number] }
+  >('api/chores/ha', ['chores']);
   const remId = haLive.data?.remindersList || '';
   const remList = haLive.data?.reminders || (remId ? haLive.data?.lists.find(l => l.id === remId) : undefined);
-  const [newRem, setNewRem] = useState('');
+  const taskLists = haLive.data?.lists || [];
   const [remErr, setRemErr] = useState('');
+  const [taskDraft, setTaskDraft] = useState<Record<string, string>>({});
+  const [hiddenTaskLists, setHiddenTaskLists] = useState<Record<string, boolean>>({});
+  const [showDoneTasks, setShowDoneTasks] = useState(false);
+  const [hideRemCol, setHideRemCol] = useState(false);
+  const [hideTasksCol, setHideTasksCol] = useState(false);
   const time24 = !!useToday().data?.time24;
   const [edit, setEdit] = useState<Partial<Reminder> | null>(null);
   const [err, setErr] = useState('');
@@ -85,10 +92,41 @@ export function Reminders({ who }: { who: Who | null }) {
       setErr((e as Error).message);
     }
   };
+  async function addTask(list: string, e: React.FormEvent) {
+    e.preventDefault();
+    const item = (taskDraft[list] || '').trim();
+    if (!item) return;
+    setRemErr('');
+    try {
+      haLive.set(
+        await post<HaTodoView & { remindersList?: string; reminders?: HaTodoView['lists'][number] }>(
+          'api/chores/ha-add',
+          { list, item }
+        )
+      );
+      setTaskDraft(d => ({ ...d, [list]: '' }));
+    } catch (err) {
+      setRemErr((err as Error).message);
+    }
+  }
+  async function toggleTask(list: string, uid: string, done: boolean) {
+    setRemErr('');
+    try {
+      haLive.set(
+        await post<HaTodoView & { remindersList?: string; reminders?: HaTodoView['lists'][number] }>(
+          'api/chores/ha-check',
+          { list, uid, done }
+        )
+      );
+    } catch (err) {
+      setRemErr((err as Error).message);
+    }
+  }
+  const hasTasks = taskLists.length > 0;
   return (
     <Page
       id="reminders"
-      title="Reminders"
+      title={hasTasks ? 'Reminders & Tasks' : 'Reminders'}
       who={who}
       tools={
         can && (
@@ -99,119 +137,198 @@ export function Reminders({ who }: { who: Who | null }) {
       }
     >
       <div className="err">{!edit && err}</div>
-      {v && !items.length && <div className="empty">No reminders{can ? ' — tap + Reminder.' : '.'}</div>}
-      {groups.map(
-        ([title, list]) =>
-          list.length > 0 && (
-            <section className="section" key={title}>
-              <h3>{title}</h3>
-              {list.map(r => {
-                const done = !!v && isDone(r, v.today);
-                return (
-                  <div className="lrow" key={r.id}>
+      {hasTasks && (hideRemCol || hideTasksCol) && (
+        <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+          {hideRemCol && <Btn onClick={() => setHideRemCol(false)}>Show Reminders</Btn>}
+          {hideTasksCol && <Btn onClick={() => setHideTasksCol(false)}>Show Tasks</Btn>}
+        </div>
+      )}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: hasTasks && !hideRemCol && !hideTasksCol ? 'repeat(auto-fit, minmax(290px, 1fr))' : '1fr',
+          gap: 16,
+          alignItems: 'start'
+        }}
+      >
+        {!hideRemCol && (
+          <div>
+            {hasTasks && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                <h2 style={{ margin: 0, fontSize: 18 }}>⏰ Reminders</h2>
+                {!hideTasksCol && (
+                  <Btn kind="round" aria-label="Hide Reminders" onClick={() => setHideRemCol(true)}>
+                    Hide
+                  </Btn>
+                )}
+              </div>
+            )}
+            {v && !items.length && !remList && (
+              <div className="empty">No reminders{can ? ' — tap + Reminder.' : '.'}</div>
+            )}
+            {groups.map(
+              ([title, list]) =>
+                list.length > 0 && (
+                  <section className="section" key={title}>
+                    <h3>{title}</h3>
+                    {list.map(r => {
+                      const done = !!v && isDone(r, v.today);
+                      return (
+                        <div className="lrow" key={r.id}>
+                          <button
+                            type="button"
+                            className={'check' + (done ? ' done' : '')}
+                            aria-pressed={done}
+                            disabled={!can}
+                            onClick={() => run(post('api/reminders/check', { id: r.id, done: !done }))}
+                          >
+                            <span className="box" aria-hidden="true">
+                              {done ? '✓' : ''}
+                            </span>
+                            <span className="t">
+                              {r.important && <span aria-label="important">❗ </span>}
+                              <span translate="no">{r.title}</span>
+                              {r.mode === 'time' && (
+                                <span className="meta">
+                                  {fmtTime(r.time, time24)} · {r.repeat === 'daily' ? 'every day' : 'once'}
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                          {can && (
+                            <Btn kind="round" aria-label={`Change ${r.title}`} onClick={() => setEdit(r)}>
+                              ✎
+                            </Btn>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </section>
+                )
+            )}
+            {remList && (
+              <section className="section" style={{ marginTop: 14 }}>
+                <h3>
+                  🏠 {remList.name}
+                  <small>{remList.items.filter(i => !i.done).length} open</small>
+                </h3>
+                {can && (
+                  <form onSubmit={e => addTask(remId, e)} style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+                    <input
+                      type="text"
+                      value={taskDraft[remId] || ''}
+                      onChange={e => setTaskDraft(d => ({ ...d, [remId]: e.target.value }))}
+                      placeholder="Add reminder…"
+                      aria-label="Add reminder"
+                      style={{ flex: 1 }}
+                    />
+                    <Btn kind="go" type="submit">
+                      + Add
+                    </Btn>
+                  </form>
+                )}
+                <div className="err">{remErr || remList.problem || ''}</div>
+                {!remList.items.length && <div className="dim">No reminders yet.</div>}
+                {remList.items.map(i => (
+                  <div className="lrow" key={i.uid}>
                     <button
                       type="button"
-                      className={'check' + (done ? ' done' : '')}
-                      aria-pressed={done}
+                      className={'check' + (i.done ? ' done' : '')}
+                      aria-pressed={i.done}
                       disabled={!can}
-                      onClick={() => run(post('api/reminders/check', { id: r.id, done: !done }))}
+                      onClick={() => toggleTask(remId, i.uid, !i.done)}
                     >
                       <span className="box" aria-hidden="true">
-                        {done ? '✓' : ''}
+                        {i.done ? '✓' : ''}
                       </span>
-                      <span className="t">
-                        {r.important && <span aria-label="important">❗ </span>}
-                        <span translate="no">{r.title}</span>
-                        {r.mode === 'time' && (
-                          <span className="meta">
-                            {fmtTime(r.time, time24)} · {r.repeat === 'daily' ? 'every day' : 'once'}
-                          </span>
-                        )}
-                      </span>
+                      <span className="t">{i.title}</span>
                     </button>
-                    {can && (
-                      <Btn kind="round" aria-label={`Change ${r.title}`} onClick={() => setEdit(r)}>
-                        ✎
-                      </Btn>
-                    )}
                   </div>
+                ))}
+              </section>
+            )}
+          </div>
+        )}
+        {hasTasks && !hideTasksCol && (
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <h2 style={{ margin: 0, fontSize: 18 }}>✅ Tasks</h2>
+              {!hideRemCol && (
+                <Btn kind="round" aria-label="Hide Tasks" onClick={() => setHideTasksCol(true)}>
+                  Hide
+                </Btn>
+              )}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+              {taskLists.map(l => {
+                const hidden = !!hiddenTaskLists[l.id];
+                return (
+                  <Btn
+                    key={l.id}
+                    kind={hidden ? undefined : 'go'}
+                    aria-pressed={!hidden}
+                    onClick={() => setHiddenTaskLists(h => ({ ...h, [l.id]: !h[l.id] }))}
+                  >
+                    {l.name}
+                  </Btn>
                 );
               })}
-            </section>
-          )
-      )}
-      {remList && (
-        <section className="section" style={{ marginTop: 18 }}>
-          <h3>
-            🏠 {remList.name}
-            <small>{remList.items.filter(i => !i.done).length} open</small>
-          </h3>
-          {can && (
-            <form
-              onSubmit={async e => {
-                e.preventDefault();
-                const item = newRem.trim();
-                if (!item || !remId) return;
-                setRemErr('');
-                try {
-                  haLive.set(
-                    await post<HaTodoView & { remindersList?: string; reminders?: HaTodoView['lists'][number] }>(
-                      'api/chores/ha-add',
-                      { list: remId, item }
-                    )
-                  );
-                  setNewRem('');
-                } catch (err) {
-                  setRemErr((err as Error).message);
-                }
-              }}
-              style={{ display: 'flex', gap: 8, marginBottom: 10 }}
-            >
-              <input
-                type="text"
-                value={newRem}
-                onChange={e => setNewRem(e.target.value)}
-                placeholder="Add reminder…"
-                aria-label="Add reminder"
-                style={{ flex: 1 }}
-              />
-              <Btn kind="go" type="submit">
-                + Add
+              <Btn aria-pressed={showDoneTasks} onClick={() => setShowDoneTasks(s => !s)}>
+                {showDoneTasks ? 'Hide done' : 'Show done'}
               </Btn>
-            </form>
-          )}
-          <div className="err">{remErr || remList.problem || ''}</div>
-          {!remList.items.length && <div className="dim">No reminders yet.</div>}
-          {remList.items.map(i => (
-            <div className="lrow" key={i.uid}>
-              <button
-                type="button"
-                className={'check' + (i.done ? ' done' : '')}
-                aria-pressed={i.done}
-                disabled={!can}
-                onClick={async () => {
-                  setRemErr('');
-                  try {
-                    haLive.set(
-                      await post<HaTodoView & { remindersList?: string; reminders?: HaTodoView['lists'][number] }>(
-                        'api/chores/ha-check',
-                        { list: remId, uid: i.uid, done: !i.done }
-                      )
-                    );
-                  } catch (err) {
-                    setRemErr((err as Error).message);
-                  }
-                }}
-              >
-                <span className="box" aria-hidden="true">
-                  {i.done ? '✓' : ''}
-                </span>
-                <span className="t">{i.title}</span>
-              </button>
             </div>
-          ))}
-        </section>
-      )}
+            <div className="err">{remErr}</div>
+            {taskLists
+              .filter(l => !hiddenTaskLists[l.id])
+              .map(l => {
+                const visible = l.items.filter(i => showDoneTasks || !i.done);
+                return (
+                  <section className="section" key={l.id} style={{ marginBottom: 12 }}>
+                    <h3>
+                      👤 {l.name}
+                      <small>{l.items.filter(i => !i.done).length} open</small>
+                    </h3>
+                    {can && (
+                      <form onSubmit={e => addTask(l.id, e)} style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                        <input
+                          type="text"
+                          value={taskDraft[l.id] || ''}
+                          onChange={e => setTaskDraft(d => ({ ...d, [l.id]: e.target.value }))}
+                          placeholder={`Add to ${l.name}…`}
+                          aria-label={`Add task to ${l.name}`}
+                          style={{ flex: 1, minWidth: 0 }}
+                        />
+                        <Btn kind="go" type="submit">
+                          + Add
+                        </Btn>
+                      </form>
+                    )}
+                    {l.problem && <div className="err">{l.problem}</div>}
+                    {!visible.length && !l.problem && (
+                      <div className="dim">{l.items.length ? 'All done!' : 'Nothing on it.'}</div>
+                    )}
+                    {visible.map(i => (
+                      <div className="lrow" key={i.uid}>
+                        <button
+                          type="button"
+                          className={'check' + (i.done ? ' done' : '')}
+                          aria-pressed={i.done}
+                          disabled={!can}
+                          onClick={() => toggleTask(l.id, i.uid, !i.done)}
+                        >
+                          <span className="box" aria-hidden="true">
+                            {i.done ? '✓' : ''}
+                          </span>
+                          <span className="t">{i.title}</span>
+                        </button>
+                      </div>
+                    ))}
+                  </section>
+                );
+              })}
+          </div>
+        )}
+      </div>
       {edit && (
         <ReminderSheet
           r={edit}
