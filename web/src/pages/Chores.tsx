@@ -71,7 +71,7 @@
 import { backToBoard, swipedFrom } from '../lib/swipePages.ts';
 import { useShell } from '../ui/Shell.tsx';
 import { useEffect, useMemo, useState } from 'react';
-import type { Chore, ChoreProgress, ChoresView, Every, HaTodoView, Person } from '../../../shared/chores.ts';
+import type { Chore, ChoreProgress, ChoresView, Every, Person } from '../../../shared/chores.ts';
 import { colorOf, whoseTurn } from '../../../shared/chores.ts';
 import { locale } from '../../../shared/i18n.ts';
 import { post } from '../lib/api.ts';
@@ -144,14 +144,6 @@ export function Chores({ who }: { who: Who | null }) {
   // a kid's tablet: the next countdown, big, with its paper chain
   const next = useCountdowns()[0];
   const sleeps = useSleeps();
-  // Home Assistant's to-do lists (the app): asked again every minute, as they change there too
-  const haLive = useLive<HaTodoView>('api/chores/ha', ['chores']);
-  const haLists = d?.mine ? [] : haLive.data?.lists || [];
-  const haReload = haLive.reload;
-  useEffect(() => {
-    const t = setInterval(haReload, 60e3);
-    return () => clearInterval(t);
-  }, [haReload]);
   const [tab, setTab] = useState<Every>('day');
   const [chart, setChart] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -176,33 +168,6 @@ export function Chores({ who }: { who: Who | null }) {
   // Who may tick it here: signed-in people and family screens, anyone's; a  //
   // kid's tablet, their own; the wall, none                                 //
   const can = (en: Entry) => (who?.rank || 0) >= RANK.family || (!!d?.mine && en.who.includes(d.mine));
-
-  const [haDraft, setHaDraft] = useState<Record<string, string>>({});
-
-  async function haTick(list: string, uid: string, done: boolean) {
-    if ((who?.rank || 0) < RANK.family) return;
-    setErr('');
-    try {
-      haLive.set(await post<HaTodoView>('api/chores/ha-check', { list, uid, done }));
-    } catch (e) {
-      setErr((e as Error).message);
-      haLive.reload();
-    }
-  }
-
-  async function haAdd(list: string, e: React.FormEvent) {
-    e.preventDefault();
-    if ((who?.rank || 0) < RANK.family) return;
-    const item = (haDraft[list] || '').trim();
-    if (!item) return;
-    setErr('');
-    try {
-      haLive.set(await post<HaTodoView>('api/chores/ha-add', { list, item }));
-      setHaDraft(d => ({ ...d, [list]: '' }));
-    } catch (err) {
-      setErr((err as Error).message);
-    }
-  }
 
   async function tick(en: Entry) {
     if (!d || !can(en)) return;
@@ -313,7 +278,7 @@ export function Chores({ who }: { who: Who | null }) {
         </div>
       )}
       <div className="err">{err || (live.error && live.error.message)}</div>
-      {d && !d.chores.length && !haLists.length && (
+      {d && !d.chores.length && (
         <div className="empty">
           {editor
             ? 'No chores yet — tap “✎ Change the list” to add them (or start from an example).'
@@ -365,56 +330,6 @@ export function Chores({ who }: { who: Who | null }) {
           );
         })}
       </div>
-      {haLists.length > 0 && (
-        <div id="chHa" className="chha">
-          {haLists.map(l => {
-            const items = [...l.items].sort((a, b) => Number(a.done) - Number(b.done));
-            const canHa = (who?.rank || 0) >= RANK.family;
-            return (
-              <div className="chcol section" key={l.id}>
-                <h3>
-                  🏠 {l.name}
-                  <small>
-                    {l.items.filter(i => i.done).length} / {l.items.length}
-                  </small>
-                </h3>
-                {canHa && (
-                  <form onSubmit={e => haAdd(l.id, e)} style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-                    <input
-                      type="text"
-                      value={haDraft[l.id] || ''}
-                      onChange={e => setHaDraft(d => ({ ...d, [l.id]: e.target.value }))}
-                      placeholder={`Add to ${l.name}…`}
-                      aria-label={`Add task to ${l.name}`}
-                      style={{ flex: 1, minWidth: 0 }}
-                    />
-                    <Btn kind="go" type="submit">
-                      + Add
-                    </Btn>
-                  </form>
-                )}
-                {l.problem && <div className="err">{l.problem}</div>}
-                {!items.length && !l.problem && <div className="dim">Nothing on it</div>}
-                {items.map(i => (
-                  <button
-                    key={i.uid}
-                    type="button"
-                    className={'check chitem' + (i.done ? ' done' : '') + (canHa ? ' can' : '')}
-                    aria-pressed={i.done}
-                    disabled={!canHa}
-                    onClick={() => haTick(l.id, i.uid, !i.done)}
-                  >
-                    <span className="box chbox" aria-hidden="true">
-                      {i.done ? '✓' : ''}
-                    </span>
-                    <span className="t ct">{i.title}</span>
-                  </button>
-                ))}
-              </div>
-            );
-          })}
-        </div>
-      )}
       {editing && d && (
         <ChoresEditor
           data={{ people: d.people, chores: d.chores as Chore[] }}
