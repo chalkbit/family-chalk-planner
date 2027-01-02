@@ -40,20 +40,30 @@ export function setup({
   ha,
   lists,
   shoppingList,
+  remindersList,
   broadcast
 }: {
   app: Express;
   ha: HomeAssistant | null;
   lists: { id: string; name: string }[];
   shoppingList?: () => string;
+  remindersList?: () => string;
   broadcast: (event: string, data: unknown) => void;
 }) {
   // a few screens on the Chores page at once ask once
-  type FullView = HaTodoView & { shoppingList?: string; shopping?: HaTodoView['lists'][number] };
+  type TodoListOut = HaTodoView['lists'][number];
+  type FullView = HaTodoView & {
+    shoppingList?: string;
+    shopping?: TodoListOut;
+    remindersList?: string;
+    reminders?: TodoListOut;
+  };
   let last: { at: number; v: Promise<FullView> } | null = null;
   const shopIdOf = () => (shoppingList?.() || '').trim();
+  const remIdOf = () => (remindersList?.() || '').trim();
   const allowed = (id: unknown) =>
-    typeof id === 'string' && (lists.some(l => l.id === id) || (shopIdOf() !== '' && shopIdOf() === id));
+    typeof id === 'string' &&
+    (lists.some(l => l.id === id) || (shopIdOf() !== '' && shopIdOf() === id) || (remIdOf() !== '' && remIdOf() === id));
   async function loadOne(id: string, name: string) {
     if (!ha) return { id, name, items: [] };
     try {
@@ -70,24 +80,34 @@ export function setup({
   async function view(): Promise<FullView> {
     if (!ha) return { lists: [] };
     const shopId = shopIdOf();
+    const remId = remIdOf();
     const outLists = await Promise.all(lists.map(l => loadOne(l.id, l.name)));
-    let shopping: HaTodoView['lists'][number] | undefined;
-    if (shopId) {
-      const existing = outLists.find(l => l.id === shopId);
-      if (existing) {
-        shopping = existing;
-      } else {
-        let name = 'Shopping List';
+    let allMeta: { id: string; name: string }[] | null = null;
+    const resolveName = async (id: string, fallback: string) => {
+      const existing = outLists.find(l => l.id === id);
+      if (existing) return existing.name;
+      if (!allMeta) {
         try {
-          const all = await ha.todoLists();
-          name = all.find(t => t.id === shopId)?.name || name;
+          allMeta = await ha.todoLists();
         } catch {
-          // keep default name
+          allMeta = [];
         }
-        shopping = await loadOne(shopId, name);
       }
+      return allMeta.find(t => t.id === id)?.name || fallback;
+    };
+    let shopping: TodoListOut | undefined;
+    if (shopId) {
+      shopping = outLists.find(l => l.id === shopId) || (await loadOne(shopId, await resolveName(shopId, 'Shopping List')));
     }
-    return { lists: outLists, ...(shopId ? { shoppingList: shopId, shopping } : {}) };
+    let reminders: TodoListOut | undefined;
+    if (remId) {
+      reminders = outLists.find(l => l.id === remId) || (await loadOne(remId, await resolveName(remId, 'Reminders')));
+    }
+    return {
+      lists: outLists,
+      ...(shopId ? { shoppingList: shopId, shopping } : {}),
+      ...(remId ? { remindersList: remId, reminders } : {})
+    };
   }
   const fresh = () => {
     if (!last || Date.now() - last.at > 15e3) last = { at: Date.now(), v: view() };

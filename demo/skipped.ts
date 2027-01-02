@@ -37,5 +37,9 @@ export const SKIPPED: { route: string; why: string }[] = [
   {
     route: 'POST /api/meals/calendar-delete',
     why: 'the demo uses the built-in local meal plan'
+  },
+  {
+    route: 'GET /api/board-settings/ha-weather',
+    why: 'the demo has no Home Assistant weather entities'
   }
 ];

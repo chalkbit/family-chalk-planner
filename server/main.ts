@@ -360,7 +360,49 @@ extras.setup({
   kvSet,
   weather: { lat: cfg.lat, lon: cfg.lon, unit: cfg.tempUnit, timeZone: cfg.timeZone, base: cfg.weatherUrl },
   getEvents: ym => eventsForCalendar(boardSettings.get('TRASH_CALENDAR') || cfg.trashCalendar || '', ym),
-  trashCalendar: () => boardSettings.get('TRASH_CALENDAR') || cfg.trashCalendar || ''
+  trashCalendar: () => boardSettings.get('TRASH_CALENDAR') || cfg.trashCalendar || '',
+  haWeather: async () => {
+    const ent = (boardSettings.get('HA_WEATHER_ENTITY') || cfg.haWeatherEntity || '').trim();
+    if (!ha || !ent) return null;
+    const all = await ha.states();
+    const s = all.find(x => x.id === ent);
+    if (!s) return null;
+    const raw = await fetch(`${ENV.HA_API_URL || 'http://supervisor/core/api'}/states/${encodeURIComponent(ent)}`, {
+      headers: { Authorization: `Bearer ${ENV.SUPERVISOR_TOKEN}` },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!raw.ok) return null;
+    const j = (await raw.json()) as { state?: string; attributes?: { temperature?: number } };
+    const temp = typeof j.attributes?.temperature === 'number' ? Math.round(j.attributes.temperature) : null;
+    if (temp === null) return null;
+    const c = (j.state || '').toLowerCase();
+    const kind = /snow|hail/.test(c)
+      ? 'snow'
+      : /lightning|thunder/.test(c)
+        ? 'storm'
+        : /rain|pouring|drizzle/.test(c)
+          ? 'rain'
+          : /fog|mist/.test(c)
+            ? 'fog'
+            : /partly/.test(c)
+              ? 'partly'
+              : /cloud|overcast/.test(c)
+                ? 'cloud'
+                : 'sun';
+    return { temp, kind: kind as 'sun' | 'partly' | 'cloud' | 'fog' | 'rain' | 'snow' | 'storm' };
+  }
+});
+app.get('/api/board-settings/ha-weather', async (_req, res) => {
+  if (!ha) return res.status(404).json({ error: 'Only with Home Assistant' });
+  try {
+    const all = await ha.states();
+    const entities = all
+      .filter(s => s.id.startsWith('weather.'))
+      .map(s => ({ id: s.id, name: s.name, state: s.state }));
+    res.set('Cache-Control', 'no-store').json({ entities });
+  } catch (e) {
+    res.status(502).json({ error: 'Home Assistant didn’t answer: ' + (e as Error).message });
+  }
 });
 
 // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
@@ -594,6 +636,7 @@ haTodos.setup({
   ha,
   lists: cfg.haTodoLists,
   shoppingList: () => (boardSettings.get('HA_SHOPPING_LIST') || cfg.haShoppingList || '').trim(),
+  remindersList: () => (boardSettings.get('HA_REMINDERS_LIST') || cfg.haRemindersList || '').trim(),
   broadcast
 });
 haAlerts.setup({ app, ha, rules: cfg.haAlerts, broadcast });
@@ -604,7 +647,53 @@ haAlerts.setup({ app, ha, rules: cfg.haAlerts, broadcast });
 // ----------------- //
 // Reminders, timers and the pantry (from Colby Way's board).                //
 reminders.setup({ app, db, clock, broadcast });
-timers.setup({ app, db, broadcast });
+timers.setup({
+  app,
+  db,
+  broadcast,
+  extraTimers: async () => {
+    if (!ha) return [];
+    const now = Date.now();
+    const all = await ha.states();
+    const out: {
+      id: string;
+      name: string;
+      duration: number;
+      state: 'running' | 'paused' | 'done';
+      endsAt?: number;
+    }[] = [];
+    for (const s of all) {
+      if (s.id.startsWith('timer.') && s.state === 'active') {
+        const raw = await fetch(`${ENV.HA_API_URL || 'http://supervisor/core/api'}/states/${encodeURIComponent(s.id)}`, {
+          headers: { Authorization: `Bearer ${ENV.SUPERVISOR_TOKEN}` },
+          signal: AbortSignal.timeout(5000)
+        }).catch(() => null);
+        if (!raw || !raw.ok) continue;
+        const j = (await raw.json()) as { attributes?: { finishes_at?: string; duration?: string } };
+        const endMs = j.attributes?.finishes_at ? Date.parse(j.attributes.finishes_at) : NaN;
+        if (!Number.isFinite(endMs) || endMs <= now - 60e3) continue;
+        out.push({
+          id: 'ha_' + s.id.replace(/[^a-z0-9]/gi, '').slice(0, 16),
+          name: `🏠 ${s.name}`,
+          duration: Math.max(1000, endMs - now),
+          state: 'running',
+          endsAt: endMs
+        });
+      } else if (s.id.startsWith('sensor.') && s.id.endsWith('_next_timer')) {
+        const endMs = Date.parse(s.state);
+        if (!Number.isFinite(endMs) || endMs <= now - 60e3) continue;
+        out.push({
+          id: 'ha_' + s.id.replace(/[^a-z0-9]/gi, '').slice(0, 16),
+          name: `🔊 ${s.name}`,
+          duration: Math.max(1000, endMs - now),
+          state: 'running',
+          endsAt: endMs
+        });
+      }
+    }
+    return out;
+  }
+});
 chalkNotes.setup({ app, db, broadcast, who: req => who.whoOf(req) }); // chalk notes from a phone
 // a screen's overnight "turn the screen off", through Home Assistant or FreeKiosk
 const power = screenPower.setup({

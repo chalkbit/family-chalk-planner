@@ -79,11 +79,13 @@ export function cleanTimer(raw: unknown, now = Date.now()): Timer {
 export function setup({
   app,
   db,
-  broadcast
+  broadcast,
+  extraTimers
 }: {
   app: Express;
   db: DatabaseSync;
   broadcast: (event: string, data: unknown) => void;
+  extraTimers?: () => Promise<Timer[]>;
 }) {
   type Row = {
     id: string;
@@ -123,7 +125,16 @@ export function setup({
     return v;
   };
 
-  app.get('/api/timers', (_req, res) => res.json(view()));
+  app.get('/api/timers', async (_req, res) => {
+    const base = view();
+    if (!extraTimers) return res.json(base);
+    try {
+      const extra = await extraTimers();
+      return res.json({ items: [...base.items, ...extra], now: base.now });
+    } catch {
+      return res.json(base);
+    }
+  });
   // ------------------ //
   // | The whole list | //
   // ------------------ //

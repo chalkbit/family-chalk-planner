@@ -149,6 +149,10 @@ export const FIELDS: Record<string, Field> = {
   },
   // optional Home Assistant todo.* entity shown beside the Meal Plan as the shopping list
   HA_SHOPPING_LIST: { type: 'text', max: 210 },
+  // optional Home Assistant todo.* entity shown on the Reminders page (e.g., Google Tasks)
+  HA_REMINDERS_LIST: { type: 'text', max: 210 },
+  // optional Home Assistant weather.* entity for local weather station data
+  HA_WEATHER_ENTITY: { type: 'text', max: 210 },
   // optional calendar name (or 'main') that backs the Meal Plan
   MEALS_CALENDAR: { type: 'text', max: 200 },
   // optional calendar name (or 'main') for trash & recycling pickup dates (holiday-aware)

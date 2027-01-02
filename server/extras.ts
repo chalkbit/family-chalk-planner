@@ -198,6 +198,7 @@ export interface ExtrasDeps {
   weatherEvery?: number; // how often a forecast that's due is fetched (ms; the tests' is short)
   getEvents?: (ym: string) => Promise<BoardEvent[]>;
   trashCalendar?: () => string;
+  haWeather?: () => Promise<{ temp: number; kind: WeatherKind } | null>;
 }
 
 // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
@@ -214,7 +215,8 @@ export function setup({
   trashDay,
   weatherEvery = 60_000,
   getEvents,
-  trashCalendar
+  trashCalendar,
+  haWeather
 }: ExtrasDeps) {
   let weatherCache: unknown = null;
   let weatherAt = 0;
@@ -484,7 +486,18 @@ export function setup({
   // | Everything at once | //
   // ---------------------- //
   app.get('/api/extras', async (_req, res) => {
-    const wx = await forecast(); // (the board still works without weather)
+    let wx = await forecast(); // (the board still works without weather)
+    if (haWeather) {
+      try {
+        const hw = await haWeather();
+        if (hw) {
+          const base = (wx || { today: { hi: hw.temp, lo: hw.temp, rain: 0 }, tomorrow: { hi: hw.temp, lo: hw.temp, rain: 0, kind: hw.kind } }) as Record<string, unknown>;
+          wx = { ...base, now: hw };
+        }
+      } catch {
+        // keep Open-Meteo / cached forecast if HA weather is unavailable
+      }
+    }
     const cfg = trashCfg();
     const calName = (trashCalendar?.() || '').trim();
     let trashInfo = trash();

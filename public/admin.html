@@ -369,7 +369,15 @@ button:disabled{opacity:.5;cursor:default}
           <option value="">Built-in fixed schedule</option>
           <option value="main">Primary calendar (main)</option>
         </select>
-        <div class="actions" style="margin-top:8px"><button type="button" id="bfMealsRefresh">Refresh calendar &amp; list choices</button></div>
+        <label for="bfRemList" style="margin-top:10px">Reminders list (Home Assistant to-do, e.g. Google Tasks)</label>
+        <select id="bfRemList" data-k="HA_REMINDERS_LIST">
+          <option value="">None (local reminders only)</option>
+        </select>
+        <label for="bfWeatherEnt" style="margin-top:10px">Weather station (Home Assistant weather.*)</label>
+        <select id="bfWeatherEnt" data-k="HA_WEATHER_ENTITY">
+          <option value="">Open-Meteo (default)</option>
+        </select>
+        <div class="actions" style="margin-top:8px"><button type="button" id="bfMealsRefresh">Refresh calendar, list &amp; weather choices</button></div>
         <div class="err" id="bfMealsErr"></div>
       </div>
       <div class="card" id="bfAlertCard" hidden>
@@ -850,12 +858,46 @@ button:disabled{opacity:.5;cursor:default}
       if (curShop && !seenTodo[curShop]) shopSel.appendChild(new Option(curShop + ' (saved)', curShop));
       shopSel.value = curShop;
     }
+    var remSel = $('bfRemList');
+    if (remSel) {
+      var curRem = remSel.dataset.typed ? remSel.value : ((F.HA_REMINDERS_LIST && F.HA_REMINDERS_LIST.value) || remSel.value || '');
+      var rtodos = (todoAvail || []).slice();
+      jsonVal('bfTodoVal').forEach(function (t) {
+        if (!rtodos.some(function (a) { return a.id === t.id; })) rtodos.push({ id: t.id, name: t.name });
+      });
+      remSel.innerHTML = '';
+      remSel.appendChild(new Option('None (local reminders only)', ''));
+      var seenRem = { '': true };
+      rtodos.forEach(function (t) {
+        if (!t.id || seenRem[t.id]) return;
+        seenRem[t.id] = true;
+        remSel.appendChild(new Option(t.name + ' (' + t.id + ')', t.id));
+      });
+      if (curRem && !seenRem[curRem]) remSel.appendChild(new Option(curRem + ' (saved)', curRem));
+      remSel.value = curRem;
+    }
+    var wxSel = $('bfWeatherEnt');
+    if (wxSel) {
+      var curWx = wxSel.dataset.typed ? wxSel.value : ((F.HA_WEATHER_ENTITY && F.HA_WEATHER_ENTITY.value) || wxSel.value || '');
+      wxSel.innerHTML = '';
+      wxSel.appendChild(new Option('Open-Meteo (default)', ''));
+      var seenWx = { '': true };
+      (weatherAvail || []).forEach(function (w) {
+        if (!w.id || seenWx[w.id]) return;
+        seenWx[w.id] = true;
+        wxSel.appendChild(new Option(w.name + ' (' + w.id + ')', w.id));
+      });
+      if (curWx && !seenWx[curWx]) wxSel.appendChild(new Option(curWx + ' (saved)', curWx));
+      wxSel.value = curWx;
+    }
   }
+  var weatherAvail = null;
   $('bfMealsRefresh').addEventListener('click', function () {
     $('bfMealsErr').textContent = '';
     busy($('bfMealsRefresh'), Promise.all([
       api('api/board-settings/ha-calendars').then(function (r) { haAvail = r.calendars; drawHa(); }),
-      api('api/board-settings/ha-todos').then(function (r) { todoAvail = r.lists; drawTodos(); })
+      api('api/board-settings/ha-todos').then(function (r) { todoAvail = r.lists; drawTodos(); }),
+      api('api/board-settings/ha-weather').then(function (r) { weatherAvail = r.entities; }).catch(function () { weatherAvail = []; })
     ]).then(drawMealPickers)).catch(function (e) { $('bfMealsErr').textContent = e.message; });
   });
   $('bfTodoList').addEventListener('click', function () {

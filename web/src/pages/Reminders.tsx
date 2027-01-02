@@ -35,6 +35,7 @@
 
 import { useState } from 'react';
 import type { Reminder, RemindersView } from '../../../shared/lists.ts';
+import type { HaTodoView } from '../../../shared/chores.ts';
 import { post } from '../lib/api.ts';
 import { useLive } from '../lib/live.ts';
 import { fmtTime, useToday } from '../lib/today.ts';
@@ -60,6 +61,11 @@ export const isDone = (r: Reminder, today: string) =>
 // ---------------------- //
 export function Reminders({ who }: { who: Who | null }) {
   const live = useLive<RemindersView>('api/reminders', ['reminders']);
+  const haLive = useLive<HaTodoView & { remindersList?: string; reminders?: HaTodoView['lists'][number] }>('api/chores/ha', ['chores']);
+  const remId = haLive.data?.remindersList || '';
+  const remList = haLive.data?.reminders || (remId ? haLive.data?.lists.find(l => l.id === remId) : undefined);
+  const [newRem, setNewRem] = useState('');
+  const [remErr, setRemErr] = useState('');
   const time24 = !!useToday().data?.time24;
   const [edit, setEdit] = useState<Partial<Reminder> | null>(null);
   const [err, setErr] = useState('');
@@ -133,6 +139,78 @@ export function Reminders({ who }: { who: Who | null }) {
               })}
             </section>
           )
+      )}
+      {remList && (
+        <section className="section" style={{ marginTop: 18 }}>
+          <h3>
+            🏠 {remList.name}
+            <small>{remList.items.filter(i => !i.done).length} open</small>
+          </h3>
+          {can && (
+            <form
+              onSubmit={async e => {
+                e.preventDefault();
+                const item = newRem.trim();
+                if (!item || !remId) return;
+                setRemErr('');
+                try {
+                  haLive.set(
+                    await post<HaTodoView & { remindersList?: string; reminders?: HaTodoView['lists'][number] }>(
+                      'api/chores/ha-add',
+                      { list: remId, item }
+                    )
+                  );
+                  setNewRem('');
+                } catch (err) {
+                  setRemErr((err as Error).message);
+                }
+              }}
+              style={{ display: 'flex', gap: 8, marginBottom: 10 }}
+            >
+              <input
+                type="text"
+                value={newRem}
+                onChange={e => setNewRem(e.target.value)}
+                placeholder="Add reminder…"
+                aria-label="Add reminder"
+                style={{ flex: 1 }}
+              />
+              <Btn kind="go" type="submit">
+                + Add
+              </Btn>
+            </form>
+          )}
+          <div className="err">{remErr || remList.problem || ''}</div>
+          {!remList.items.length && <div className="dim">No reminders yet.</div>}
+          {remList.items.map(i => (
+            <div className="lrow" key={i.uid}>
+              <button
+                type="button"
+                className={'check' + (i.done ? ' done' : '')}
+                aria-pressed={i.done}
+                disabled={!can}
+                onClick={async () => {
+                  setRemErr('');
+                  try {
+                    haLive.set(
+                      await post<HaTodoView & { remindersList?: string; reminders?: HaTodoView['lists'][number] }>(
+                        'api/chores/ha-check',
+                        { list: remId, uid: i.uid, done: !i.done }
+                      )
+                    );
+                  } catch (err) {
+                    setRemErr((err as Error).message);
+                  }
+                }}
+              >
+                <span className="box" aria-hidden="true">
+                  {i.done ? '✓' : ''}
+                </span>
+                <span className="t">{i.title}</span>
+              </button>
+            </div>
+          ))}
+        </section>
       )}
       {edit && (
         <ReminderSheet

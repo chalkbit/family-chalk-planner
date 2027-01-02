@@ -94,6 +94,8 @@ export function readConfig(env: NodeJS.ProcessEnv, appDir: string, dataDir: stri
     port: num(env.PORT, 3002),
     haTodoLists: jsonList<{ id: string; name: string }>(env.HA_TODO_LISTS), // the Home Assistant app: on the Chores page
     haShoppingList: /^todo\.[a-z0-9_]{1,200}$/.test(env.HA_SHOPPING_LIST || '') ? env.HA_SHOPPING_LIST : '',
+    haRemindersList: /^todo\.[a-z0-9_]{1,200}$/.test(env.HA_REMINDERS_LIST || '') ? env.HA_REMINDERS_LIST : '',
+    haWeatherEntity: /^weather\.[a-z0-9_]{1,200}$/.test(env.HA_WEATHER_ENTITY || '') ? env.HA_WEATHER_ENTITY : '',
     mealsCalendar: (env.MEALS_CALENDAR || '').trim(),
     trashCalendar: (env.TRASH_CALENDAR || '').trim(),
     mealSlots: (env.MEAL_SLOTS || 'dinner').trim(),
