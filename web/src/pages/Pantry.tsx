@@ -68,6 +68,7 @@ export function Pantry({ who }: { who: Who | null }) {
   const [shopErr, setShopErr] = useState('');
   const [hidePantry, setHidePantry] = useState(false);
   const [hideShop, setHideShop] = useState(false);
+  const [pendingShopUid, setPendingShopUid] = useState<string | null>(null);
   const today = useToday().data?.today || new Date().toISOString().slice(0, 10);
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<Partial<PantryItem> | null>(null);
@@ -109,19 +110,32 @@ export function Pantry({ who }: { who: Who | null }) {
       setShopErr((err as Error).message);
     }
   }
-  async function moveToPantry(uid: string, title: string) {
+  function moveToPantry(uid: string, title: string) {
     if (!shopId) return;
     setShopErr('');
-    try {
-      await run(post('api/pantry/item', { item: { name: title, loc: 'pantry', qty: '', date: today, notes: '' } }));
-      haLive.set(
-        await post<HaTodoView & { shoppingList?: string; shopping?: HaTodoView['lists'][number] }>(
-          'api/chores/ha-check',
-          { list: shopId, uid, done: true }
-        )
-      );
-    } catch (err) {
-      setShopErr((err as Error).message);
+    const want = title.trim().toLowerCase();
+    const existing = (live.data?.items || []).find(i => i.name.trim().toLowerCase() === want);
+    setPendingShopUid(uid);
+    if (existing) {
+      setEdit(existing);
+    } else {
+      setEdit({ name: title, loc: 'pantry', qty: '', date: today, notes: '' });
+    }
+  }
+  async function savePantryItem(item: Partial<PantryItem>) {
+    await run(post('api/pantry/item', { item }));
+    if (pendingShopUid && shopId) {
+      try {
+        haLive.set(
+          await post<HaTodoView & { shoppingList?: string; shopping?: HaTodoView['lists'][number] }>(
+            'api/chores/ha-check',
+            { list: shopId, uid: pendingShopUid, done: true }
+          )
+        );
+      } catch (err) {
+        setShopErr((err as Error).message);
+      }
+      setPendingShopUid(null);
     }
   }
   return (
@@ -304,9 +318,10 @@ export function Pantry({ who }: { who: Who | null }) {
           err={err}
           onClose={() => {
             setEdit(null);
+            setPendingShopUid(null);
             setErr('');
           }}
-          onSave={i => run(post('api/pantry/item', { item: i }))}
+          onSave={savePantryItem}
           onDelete={edit.id ? () => run(post('api/pantry/item/delete', { id: edit.id })) : undefined}
         />
       )}
