@@ -39,7 +39,9 @@
 type ReqLike = { get(name: string): string | undefined; socket?: { remoteAddress?: string } };
 
 // the app runs inside Home Assistant (the Supervisor gives it this token)
-export const haApp = () => !!process.env.SUPERVISOR_TOKEN;
+// Set LOCAL_AUTH=1 when running standalone against a remote HA_API_URL so
+// local /admin sign-in stays enabled.
+export const haApp = () => !!process.env.SUPERVISOR_TOKEN && process.env.LOCAL_AUTH !== '1';
 // Home Assistant's proxy (the tests point it at 127.0.0.1)
 const proxyAddress = () => process.env.HA_INGRESS_FROM || '172.30.32.2';
 const PATH = /^\/api\/hassio_ingress\/[A-Za-z0-9_-]{8,200}$/;
