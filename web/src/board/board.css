@@ -190,7 +190,27 @@ body.boardpage {
   white-space: nowrap;
 }
 .slate .day .ev.allday {
-  color: var(--yellow);
+  display: flex;
+  align-items: center;
+  height: 21px;
+  margin: 1px 0;
+  padding: 0 9px;
+  border: 1.5px solid var(--barline);
+  border-radius: 11px;
+  background: rgba(167, 180, 140, 0.18);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--bartext);
+}
+.slate .day .ev.allday .tt {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slate .day .ev.allday.beside-num {
+  margin-right: 28px;
+  padding-right: 8px;
 }
 .slate .day .ev.holiday {
   color: var(--blue);

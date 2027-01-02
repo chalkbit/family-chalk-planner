@@ -358,7 +358,9 @@ export function Month({
       const topOffset = hasTop ? 24 : lanesHere > 0 ? 26 : 0;
       const room = cellH - 5 - topOffset - lanesHere * barStep - 4;
       const need = (e: BoardEvent) =>
-        lineH * (e.size ? EV_SIZE[e.size] : 1) * (e.size && evText(e, data.cake).length > 12 ? 2 : 1);
+        e.allDay && !e.holiday
+          ? barH + 2
+          : lineH * (e.size ? EV_SIZE[e.size] : 1) * (e.size && evText(e, data.cake).length > 12 ? 2 : 1);
       let show = 0;
       let used = 0;
       for (let k = 0; k < list.length; k++) {
@@ -416,6 +418,8 @@ export function Month({
                 translate={ev.holiday ? undefined : 'no'}
                 style={{
                   color: color(ev),
+                  borderColor: ev.allDay && !ev.holiday ? color(ev) : undefined,
+                  height: ev.allDay && !ev.holiday ? barH : undefined,
                   fontSize: ev.size ? 13 * evScale * big * EV_SIZE[ev.size] : week ? 13 * evScale * big : undefined
                 }}
                 onClick={
