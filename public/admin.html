@@ -379,6 +379,10 @@ button:disabled{opacity:.5;cursor:default}
           <option value="">Built-in fixed schedule</option>
           <option value="main">Primary calendar (main)</option>
         </select>
+        <div class="row" style="margin-top:6px">
+          <div><label for="bfTrashMatch">Trash match (optional)</label><input id="bfTrashMatch" data-k="TRASH_MATCH" autocomplete="off" spellcheck="false" placeholder="trash, garbage, waste, bin"></div>
+          <div><label for="bfRecycleMatch">Recycling match (optional)</label><input id="bfRecycleMatch" data-k="RECYCLE_MATCH" autocomplete="off" spellcheck="false" placeholder="recycl"></div>
+        </div>
         <label for="bfRemList" style="margin-top:10px">Reminders list (Home Assistant to-do, e.g. Google Tasks)</label>
         <select id="bfRemList" data-k="HA_REMINDERS_LIST">
           <option value="">None (local reminders only)</option>

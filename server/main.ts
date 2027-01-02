@@ -361,6 +361,8 @@ extras.setup({
   weather: { lat: cfg.lat, lon: cfg.lon, unit: cfg.tempUnit, timeZone: cfg.timeZone, base: cfg.weatherUrl },
   getEvents: ym => eventsForCalendar(boardSettings.get('TRASH_CALENDAR') || cfg.trashCalendar || '', ym),
   trashCalendar: () => boardSettings.get('TRASH_CALENDAR') || cfg.trashCalendar || '',
+  trashMatch: () => boardSettings.get('TRASH_MATCH') || cfg.trashMatch || '',
+  recycleMatch: () => boardSettings.get('RECYCLE_MATCH') || cfg.recycleMatch || '',
   haWeather: async () => {
     const ent = (boardSettings.get('HA_WEATHER_ENTITY') || cfg.haWeatherEntity || '').trim();
     if (!ha || !ent) return null;

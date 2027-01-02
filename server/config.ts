@@ -98,6 +98,8 @@ export function readConfig(env: NodeJS.ProcessEnv, appDir: string, dataDir: stri
     haWeatherEntity: /^weather\.[a-z0-9_]{1,200}$/.test(env.HA_WEATHER_ENTITY || '') ? env.HA_WEATHER_ENTITY : '',
     mealsCalendar: (env.MEALS_CALENDAR || '').trim(),
     trashCalendar: (env.TRASH_CALENDAR || '').trim(),
+    trashMatch: (env.TRASH_MATCH || '').trim(),
+    recycleMatch: (env.RECYCLE_MATCH || '').trim(),
     mealSlots: (env.MEAL_SLOTS || 'dinner').trim(),
     mealLabelStyle: (['text', 'icon', 'none'].includes(env.MEAL_LABEL_STYLE || '')
       ? env.MEAL_LABEL_STYLE

@@ -157,6 +157,9 @@ export const FIELDS: Record<string, Field> = {
   MEALS_CALENDAR: { type: 'text', max: 200 },
   // optional calendar name (or 'main') for trash & recycling pickup dates (holiday-aware)
   TRASH_CALENDAR: { type: 'text', max: 200 },
+  // optional keywords/patterns (comma-separated or regex) to match trash & recycling events
+  TRASH_MATCH: { type: 'text', max: 120 },
+  RECYCLE_MATCH: { type: 'text', max: 120 },
   // comma-separated meal slots in order: breakfast, brunch, lunch, dinner (default: dinner)
   MEAL_SLOTS: { type: 'text', max: 60 },
   // how meal slot labels display: text | icon | none (default: text)

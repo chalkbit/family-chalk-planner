@@ -198,6 +198,8 @@ export interface ExtrasDeps {
   weatherEvery?: number; // how often a forecast that's due is fetched (ms; the tests' is short)
   getEvents?: (ym: string) => Promise<BoardEvent[]>;
   trashCalendar?: () => string;
+  trashMatch?: () => string;
+  recycleMatch?: () => string;
   haWeather?: () => Promise<{ temp: number; kind: WeatherKind } | null>;
 }
 
@@ -216,6 +218,8 @@ export function setup({
   weatherEvery = 60_000,
   getEvents,
   trashCalendar,
+  trashMatch,
+  recycleMatch,
   haWeather
 }: ExtrasDeps) {
   let weatherCache: unknown = null;
@@ -449,8 +453,21 @@ export function setup({
       for (let i = 0; i <= 21; i++) if (addDays(from, i) === ds) return i;
       return 0;
     };
-    const isTrash = (t: string) => /\b(trash|garbage|waste|rubbish|bin)\b/i.test(t);
-    const isRecycle = (t: string) => /recycl/i.test(t);
+    const makeMatcher = (raw: string | undefined, fallback: RegExp) => {
+      const s = (raw || '').trim();
+      if (!s) return fallback;
+      try {
+        // treat comma-separated plain terms as OR keywords, otherwise regex
+        const pat = s.includes(',') && !/[\\^$*+?()[\]{}|]/.test(s)
+          ? s.split(',').map(p => p.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).filter(Boolean).join('|')
+          : s;
+        return pat ? new RegExp(pat, 'i') : fallback;
+      } catch {
+        return new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      }
+    };
+    const isTrash = (t: string) => makeMatcher(trashMatch?.(), /\b(trash|garbage|waste|rubbish|bin)\b/i).test(t);
+    const isRecycle = (t: string) => makeMatcher(recycleMatch?.(), /recycl/i).test(t);
     const tEv = matching.find(e => isTrash(e.title));
     const rEv = matching.find(e => isRecycle(e.title));
     const cfg = trashCfg();
