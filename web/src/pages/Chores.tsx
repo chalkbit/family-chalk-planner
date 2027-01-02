@@ -177,6 +177,8 @@ export function Chores({ who }: { who: Who | null }) {
   // kid's tablet, their own; the wall, none                                 //
   const can = (en: Entry) => (who?.rank || 0) >= RANK.family || (!!d?.mine && en.who.includes(d.mine));
 
+  const [haDraft, setHaDraft] = useState<Record<string, string>>({});
+
   async function haTick(list: string, uid: string, done: boolean) {
     if ((who?.rank || 0) < RANK.family) return;
     setErr('');
@@ -185,6 +187,20 @@ export function Chores({ who }: { who: Who | null }) {
     } catch (e) {
       setErr((e as Error).message);
       haLive.reload();
+    }
+  }
+
+  async function haAdd(list: string, e: React.FormEvent) {
+    e.preventDefault();
+    if ((who?.rank || 0) < RANK.family) return;
+    const item = (haDraft[list] || '').trim();
+    if (!item) return;
+    setErr('');
+    try {
+      haLive.set(await post<HaTodoView>('api/chores/ha-add', { list, item }));
+      setHaDraft(d => ({ ...d, [list]: '' }));
+    } catch (err) {
+      setErr((err as Error).message);
     }
   }
 
@@ -362,6 +378,21 @@ export function Chores({ who }: { who: Who | null }) {
                     {l.items.filter(i => i.done).length} / {l.items.length}
                   </small>
                 </h3>
+                {canHa && (
+                  <form onSubmit={e => haAdd(l.id, e)} style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                    <input
+                      type="text"
+                      value={haDraft[l.id] || ''}
+                      onChange={e => setHaDraft(d => ({ ...d, [l.id]: e.target.value }))}
+                      placeholder={`Add to ${l.name}…`}
+                      aria-label={`Add task to ${l.name}`}
+                      style={{ flex: 1, minWidth: 0 }}
+                    />
+                    <Btn kind="go" type="submit">
+                      + Add
+                    </Btn>
+                  </form>
+                )}
                 {l.problem && <div className="err">{l.problem}</div>}
                 {!items.length && !l.problem && <div className="dim">Nothing on it</div>}
                 {items.map(i => (
